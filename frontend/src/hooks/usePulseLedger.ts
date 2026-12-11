@@ -20,7 +20,8 @@ export interface ToastNotice {
 }
 
 export function usePulseLedger() {
-  const [daysWindow, setDaysWindow] = useState<number>(30);
+  const [daysWindow, setDaysWindowState] = useState<number>(30);
+  const [chartLoading, setChartLoading] = useState<boolean>(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [expenseTotal, setExpenseTotal] = useState<number>(0);
@@ -49,6 +50,32 @@ export function usePulseLedger() {
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
 
   const refreshTimerRef = useRef<number | null>(null);
+  const daysWindowRef = useRef<number>(30);
+  const summaryReqRef = useRef<number>(0);
+
+  const setDaysWindow = useCallback((nextDays: number) => {
+    if (nextDays === daysWindowRef.current) return;
+    daysWindowRef.current = nextDays;
+    setDaysWindowState(nextDays);
+    const reqId = ++summaryReqRef.current;
+    setChartLoading(true);
+    void api
+      .getAnalyticsSummary(nextDays)
+      .then((sum) => {
+        if (reqId !== summaryReqRef.current) return;
+        setSummary(sum);
+        setConnectedClients(sum.telemetry.ws_connected_clients || 1);
+      })
+      .catch((err) => {
+        if (reqId !== summaryReqRef.current) return;
+        setError(err instanceof Error ? err.message : "Failed to load chart range");
+      })
+      .finally(() => {
+        if (reqId === summaryReqRef.current) {
+          setChartLoading(false);
+        }
+      });
+  }, []);
 
   const setSelectedCategoryId = useCallback((id: string | null) => {
     setSelectedCategoryIdState(id);
@@ -99,7 +126,7 @@ export function usePulseLedger() {
         const offset = (page - 1) * pageSize;
         const [cats, sum, expRes, alertRes] = await Promise.all([
           api.getCategories(),
-          api.getAnalyticsSummary(daysWindow),
+          api.getAnalyticsSummary(daysWindowRef.current),
           api.getExpenses({
             category_id: selectedCategoryId || undefined,
             search: searchQuery || undefined,
@@ -124,7 +151,7 @@ export function usePulseLedger() {
         }
       }
     },
-    [daysWindow, selectedCategoryId, searchQuery, anomaliesOnly, alertStatusFilter, page, pageSize]
+    [selectedCategoryId, searchQuery, anomaliesOnly, alertStatusFilter, page, pageSize]
   );
 
   const scheduleSilentRefresh = useCallback(() => {
@@ -272,6 +299,7 @@ export function usePulseLedger() {
   return {
     daysWindow,
     setDaysWindow,
+    chartLoading,
     categories,
     expenses,
     expenseTotal,

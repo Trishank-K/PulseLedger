@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   Area,
   ComposedChart,
@@ -15,6 +16,7 @@ interface SpendPulseChartProps {
   dailySeries: DailySpendPoint[];
   forecastSeries: ForecastPoint[];
   daysWindow: number;
+  isSwitching: boolean;
   onChangeDays: (days: number) => void;
 }
 
@@ -160,37 +162,41 @@ export function SpendPulseChart({
   dailySeries,
   forecastSeries,
   daysWindow,
+  isSwitching,
   onChangeDays,
 }: SpendPulseChartProps) {
-  const chartData: ChartDatum[] = dailySeries.map((pt, idx) => {
-    const spend = Number(pt.total_spend);
-    const isLastActual = idx === dailySeries.length - 1;
-    return {
-      day: pt.day,
-      label: formatShortDate(`${pt.day}T12:00:00Z`),
-      actualSpend: spend,
-      rollingAvg: Number(pt.rolling_avg),
-      anomalyCount: pt.anomaly_count,
-      maxScore: pt.max_anomaly_score,
-      forecastSpend: isLastActual ? spend : null,
-      forecastUpper: isLastActual ? spend : null,
-      forecastLower: isLastActual ? spend : null,
-    };
-  });
-
-  for (const fp of forecastSeries) {
-    chartData.push({
-      day: fp.day,
-      label: formatShortDate(`${fp.day}T12:00:00Z`),
-      actualSpend: null,
-      rollingAvg: null,
-      anomalyCount: 0,
-      maxScore: 0,
-      forecastSpend: Number(fp.projected_spend),
-      forecastUpper: Number(fp.upper_bound),
-      forecastLower: Number(fp.lower_bound),
+  const chartData = useMemo<ChartDatum[]>(() => {
+    const rows: ChartDatum[] = dailySeries.map((pt, idx) => {
+      const spend = Number(pt.total_spend);
+      const isLastActual = idx === dailySeries.length - 1;
+      return {
+        day: pt.day,
+        label: formatShortDate(`${pt.day}T12:00:00Z`),
+        actualSpend: spend,
+        rollingAvg: Number(pt.rolling_avg),
+        anomalyCount: pt.anomaly_count,
+        maxScore: pt.max_anomaly_score,
+        forecastSpend: isLastActual ? spend : null,
+        forecastUpper: isLastActual ? spend : null,
+        forecastLower: isLastActual ? spend : null,
+      };
     });
-  }
+
+    for (const fp of forecastSeries) {
+      rows.push({
+        day: fp.day,
+        label: formatShortDate(`${fp.day}T12:00:00Z`),
+        actualSpend: null,
+        rollingAvg: null,
+        anomalyCount: 0,
+        maxScore: 0,
+        forecastSpend: Number(fp.projected_spend),
+        forecastUpper: Number(fp.upper_bound),
+        forecastLower: Number(fp.lower_bound),
+      });
+    }
+    return rows;
+  }, [dailySeries, forecastSeries]);
 
   return (
     <div
@@ -224,7 +230,7 @@ export function SpendPulseChart({
         </div>
       </div>
 
-      <div style={{ width: "100%", flex: 1, minHeight: 0, marginTop: 12 }}>
+      <div className={`chart-stage ${isSwitching ? "chart-stage-loading" : ""}`}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={chartData} margin={{ top: 14, right: 12, left: 0, bottom: 2 }}>
             <defs>
@@ -254,7 +260,7 @@ export function SpendPulseChart({
               tickFormatter={(v: number) => `$${v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v}`}
               width={54}
             />
-            <Tooltip content={<CustomTooltip />} />
+            <Tooltip content={<CustomTooltip />} isAnimationActive={false} />
             <Area
               type="monotone"
               dataKey="forecastUpper"
@@ -272,6 +278,7 @@ export function SpendPulseChart({
               dot={renderAnomalyDot}
               activeDot={{ r: 4, fill: "#111318", stroke: "#ffffff", strokeWidth: 2 }}
               connectNulls
+              isAnimationActive={false}
             />
             <Line
               type="monotone"
@@ -281,6 +288,7 @@ export function SpendPulseChart({
               strokeDasharray="4 4"
               dot={false}
               connectNulls
+              isAnimationActive={false}
             />
             <Line
               type="monotone"
@@ -290,6 +298,7 @@ export function SpendPulseChart({
               strokeDasharray="5 4"
               dot={{ r: 2.5, fill: "#4f46e5", strokeWidth: 0 }}
               connectNulls
+              isAnimationActive={false}
             />
           </ComposedChart>
         </ResponsiveContainer>

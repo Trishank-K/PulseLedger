@@ -93,6 +93,7 @@ export function App() {
               dailySeries={ledger.summary?.daily_series || []}
               forecastSeries={ledger.summary?.forecast_series || []}
               daysWindow={ledger.daysWindow}
+              isSwitching={ledger.chartLoading}
               onChangeDays={ledger.setDaysWindow}
             />
 
