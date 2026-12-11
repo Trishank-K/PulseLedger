@@ -1,3 +1,4 @@
+import gc
 import os
 import tempfile
 import pytest_asyncio
@@ -35,6 +36,7 @@ async def test_session_factory():
         yield factory
     finally:
         await engine.dispose()
+        gc.collect()
         if os.path.exists(path):
             os.remove(path)
 
