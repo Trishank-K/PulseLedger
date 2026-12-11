@@ -24,6 +24,8 @@ export function usePulseLedger() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [expenseTotal, setExpenseTotal] = useState<number>(0);
+  const [page, setPage] = useState<number>(1);
+  const [pageSize, setPageSize] = useState<number>(10);
   const [alertsData, setAlertsData] = useState<AlertListResponse>({
     items: [],
     total: 0,
@@ -35,9 +37,9 @@ export function usePulseLedger() {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [anomaliesOnly, setAnomaliesOnly] = useState<boolean>(false);
+  const [selectedCategoryId, setSelectedCategoryIdState] = useState<string | null>(null);
+  const [searchQuery, setSearchQueryState] = useState<string>("");
+  const [anomaliesOnly, setAnomaliesOnlyState] = useState<boolean>(false);
   const [alertStatusFilter, setAlertStatusFilter] = useState<string>("open");
 
   const [wsState, setWsState] = useState<ConnectionState>("connecting");
@@ -48,33 +50,42 @@ export function usePulseLedger() {
 
   const refreshTimerRef = useRef<number | null>(null);
 
+  const setSelectedCategoryId = useCallback((id: string | null) => {
+    setSelectedCategoryIdState(id);
+    setPage(1);
+  }, []);
+
+  const setSearchQuery = useCallback((value: string) => {
+    setSearchQueryState(value);
+    setPage(1);
+  }, []);
+
+  const setAnomaliesOnly = useCallback((value: boolean) => {
+    setAnomaliesOnlyState(value);
+    setPage(1);
+  }, []);
+
+  const changePageSize = useCallback((nextSize: number) => {
+    setPageSize(nextSize);
+    setPage(1);
+  }, []);
+
   const pushToast = useCallback((notice: Omit<ToastNotice, "id">) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [{ ...notice, id }, ...prev].slice(0, 4));
+    setToasts((prev) => [{ ...notice, id }, ...prev].slice(0, 3));
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((item) => item.id !== id));
-    }, 5200);
+    }, 4800);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  const fetchExpenses = useCallback(async () => {
-    const res = await api.getExpenses({
-      category_id: selectedCategoryId || undefined,
-      search: searchQuery || undefined,
-      anomalies_only: anomaliesOnly,
-      limit: 60,
-    });
-    setExpenses(res.items);
-    setExpenseTotal(res.total);
-  }, [selectedCategoryId, searchQuery, anomaliesOnly]);
-
   const fetchAlerts = useCallback(async () => {
     const res = await api.getAlerts({
       status: alertStatusFilter,
-      limit: 40,
+      limit: 50,
     });
     setAlertsData(res);
   }, [alertStatusFilter]);
@@ -85,6 +96,7 @@ export function usePulseLedger() {
         setLoading(true);
       }
       try {
+        const offset = (page - 1) * pageSize;
         const [cats, sum, expRes, alertRes] = await Promise.all([
           api.getCategories(),
           api.getAnalyticsSummary(daysWindow),
@@ -92,9 +104,10 @@ export function usePulseLedger() {
             category_id: selectedCategoryId || undefined,
             search: searchQuery || undefined,
             anomalies_only: anomaliesOnly,
-            limit: 60,
+            limit: pageSize,
+            offset,
           }),
-          api.getAlerts({ status: alertStatusFilter, limit: 40 }),
+          api.getAlerts({ status: alertStatusFilter, limit: 50 }),
         ]);
         setCategories(cats);
         setSummary(sum);
@@ -104,14 +117,14 @@ export function usePulseLedger() {
         setConnectedClients(sum.telemetry.ws_connected_clients || 1);
         setError(null);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load ledger telemetry");
+        setError(err instanceof Error ? err.message : "Failed to load ledger data");
       } finally {
         if (!silent) {
           setLoading(false);
         }
       }
     },
-    [daysWindow, selectedCategoryId, searchQuery, anomaliesOnly, alertStatusFilter]
+    [daysWindow, selectedCategoryId, searchQuery, anomaliesOnly, alertStatusFilter, page, pageSize]
   );
 
   const scheduleSilentRefresh = useCallback(() => {
@@ -136,10 +149,10 @@ export function usePulseLedger() {
           return;
         }
 
-        setRecentEvents((prev) => [msg, ...prev].slice(0, 18));
+        setRecentEvents((prev) => [msg, ...prev].slice(0, 20));
 
         if (msg.type === "alert.created") {
-          const title = String(msg.payload?.title || "Anomaly Detected");
+          const title = String(msg.payload?.title || "Anomaly flagged");
           const score = Number(msg.payload?.anomaly_score || 0).toFixed(0);
           const actual = Number(msg.payload?.actual_amount || 0).toLocaleString("en-US", {
             style: "currency",
@@ -147,7 +160,7 @@ export function usePulseLedger() {
           });
           pushToast({
             kind: "alert",
-            title: `Live Anomaly · Score ${score}/100`,
+            title: `Anomaly flagged · ${score}/100`,
             body: `${title} (${actual})`,
           });
         }
@@ -189,11 +202,12 @@ export function usePulseLedger() {
       });
       pushToast({
         kind: "success",
-        title: "Expense Committed to Ledger",
+        title: "Expense saved",
         body: `${created.merchant} · $${Number(created.amount).toLocaleString("en-US", {
           minimumFractionDigits: 2,
-        })} queued to anomaly outbox`,
+        })}`,
       });
+      setPage(1);
       scheduleSilentRefresh();
       return created;
     },
@@ -205,8 +219,8 @@ export function usePulseLedger() {
       const updated = await api.updateExpense(id, payload);
       pushToast({
         kind: "info",
-        title: `Updated to v${updated.version}`,
-        body: `${updated.merchant} saved with optimistic lock verification`,
+        title: `Saved (v${updated.version})`,
+        body: `${updated.merchant} updated cleanly`,
       });
       scheduleSilentRefresh();
       return updated;
@@ -219,8 +233,8 @@ export function usePulseLedger() {
       await api.deleteExpense(expense.id);
       pushToast({
         kind: "info",
-        title: "Expense Removed",
-        body: `Deleted ${expense.merchant} ($${Number(expense.amount).toFixed(2)})`,
+        title: "Expense deleted",
+        body: `${expense.merchant} ($${Number(expense.amount).toFixed(2)}) removed`,
       });
       scheduleSilentRefresh();
     },
@@ -233,7 +247,7 @@ export function usePulseLedger() {
       pushToast({
         kind: "success",
         title: `Alert ${status}`,
-        body: `${alert.title} transitioned to ${status}`,
+        body: `${alert.expense?.merchant || alert.title} marked ${status}`,
       });
       await fetchAlerts();
       scheduleSilentRefresh();
@@ -245,11 +259,12 @@ export function usePulseLedger() {
     const created = await api.simulateSpike();
     pushToast({
       kind: "info",
-      title: "Synthetic Spike Dispatched",
+      title: "Spike submitted",
       body: `${created.merchant} ($${Number(created.amount).toLocaleString("en-US", {
         minimumFractionDigits: 2,
-      })}) entering outbox pipeline`,
+      })}) queued for analysis`,
     });
+    setPage(1);
     scheduleSilentRefresh();
     return created;
   }, [pushToast, scheduleSilentRefresh]);
@@ -260,6 +275,10 @@ export function usePulseLedger() {
     categories,
     expenses,
     expenseTotal,
+    page,
+    setPage,
+    pageSize,
+    changePageSize,
     alertsData,
     summary,
     loading,
@@ -279,7 +298,6 @@ export function usePulseLedger() {
     toasts,
     dismissToast,
     refresh: () => fetchAll(false),
-    fetchExpenses,
     createExpense,
     updateExpense,
     deleteExpense,

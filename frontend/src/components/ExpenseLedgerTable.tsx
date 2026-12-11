@@ -1,14 +1,18 @@
-import { AlertOctagon, Edit3, Filter, Search, Trash2, X } from "lucide-react";
+import { AlertOctagon, ChevronLeft, ChevronRight, Edit3, Filter, Search, Trash2, X } from "lucide-react";
 import type { Category, Expense } from "../types";
 import { formatCurrency, formatTimestamp } from "../utils/format";
 
 interface ExpenseLedgerTableProps {
   expenses: Expense[];
   total: number;
+  page: number;
+  pageSize: number;
   categories: Category[];
   selectedCategoryId: string | null;
   searchQuery: string;
   anomaliesOnly: boolean;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: number) => void;
   onSearchChange: (val: string) => void;
   onCategoryChange: (id: string | null) => void;
   onAnomaliesOnlyChange: (val: boolean) => void;
@@ -16,45 +20,71 @@ interface ExpenseLedgerTableProps {
   onDelete: (expense: Expense) => Promise<void>;
 }
 
+function buildPageNumbers(current: number, totalPages: number): Array<number | "..."> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages: Array<number | "..."> = [1];
+  if (current > 3) pages.push("...");
+  const start = Math.max(2, current - 1);
+  const end = Math.min(totalPages - 1, current + 1);
+  for (let p = start; p <= end; p += 1) {
+    pages.push(p);
+  }
+  if (current < totalPages - 2) pages.push("...");
+  pages.push(totalPages);
+  return pages;
+}
+
 export function ExpenseLedgerTable({
   expenses,
   total,
+  page,
+  pageSize,
   categories,
   selectedCategoryId,
   searchQuery,
   anomaliesOnly,
+  onPageChange,
+  onPageSizeChange,
   onSearchChange,
   onCategoryChange,
   onAnomaliesOnlyChange,
   onEdit,
   onDelete,
 }: ExpenseLedgerTableProps) {
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const startItem = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const endItem = Math.min(total, safePage * pageSize);
+  const pageNumbers = buildPageNumbers(safePage, totalPages);
+
   return (
-    <section className="glass-panel" style={{ padding: "22px 24px" }}>
+    <section className="card" style={{ padding: "20px 22px" }}>
       <div className="ledger-toolbar">
         <div>
-          <div className="panel-title">Live Transaction Ledger</div>
+          <div className="panel-title">Transactions</div>
           <div className="panel-subtitle">
-            Showing {expenses.length} of {total} persistent PostgreSQL records with optimistic-locking version stamps
+            {total} total records · click any category above or filter below
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
           <div style={{ position: "relative" }}>
             <Search
               size={14}
               style={{
                 position: "absolute",
-                left: 11,
+                left: 10,
                 top: "50%",
                 transform: "translateY(-50%)",
-                color: "#64748b",
+                color: "var(--text-muted)",
               }}
             />
             <input
               type="text"
               className="input-field"
-              style={{ paddingLeft: 32, width: 220 }}
+              style={{ paddingLeft: 30, width: 210 }}
               placeholder="Search merchant or memo..."
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
@@ -79,8 +109,8 @@ export function ExpenseLedgerTable({
             className={`btn ${anomaliesOnly ? "btn-spike" : "btn-ghost"}`}
             onClick={() => onAnomaliesOnlyChange(!anomaliesOnly)}
           >
-            <Filter size={14} />
-            {anomaliesOnly ? "Anomalies Only" : "All Signals"}
+            <Filter size={13} />
+            {anomaliesOnly ? "Anomalies only" : "All entries"}
           </button>
 
           {(selectedCategoryId || searchQuery || anomaliesOnly) && (
@@ -93,8 +123,8 @@ export function ExpenseLedgerTable({
                 onAnomaliesOnlyChange(false);
               }}
             >
-              <X size={13} />
-              Reset
+              <X size={12} />
+              Clear
             </button>
           )}
         </div>
@@ -104,12 +134,12 @@ export function ExpenseLedgerTable({
         <table className="ledger-table">
           <thead>
             <tr>
-              <th>Merchant & Memo</th>
+              <th>Merchant</th>
               <th>Category</th>
-              <th>Timestamp</th>
-              <th>Payment</th>
+              <th>Date</th>
+              <th>Method</th>
               <th>Status</th>
-              <th>Lock</th>
+              <th>Rev</th>
               <th style={{ textAlign: "right" }}>Amount</th>
               <th style={{ textAlign: "right" }}>Actions</th>
             </tr>
@@ -117,65 +147,36 @@ export function ExpenseLedgerTable({
           <tbody>
             {expenses.length === 0 ? (
               <tr>
-                <td colSpan={8} style={{ textAlign: "center", padding: "36px 12px", color: "#94a3b8" }}>
-                  No expenses match your current filters.
+                <td colSpan={8} style={{ textAlign: "center", padding: "36px 12px", color: "var(--text-secondary)" }}>
+                  No transactions match your current filters.
                 </td>
               </tr>
             ) : (
               expenses.map((exp) => (
                 <tr key={exp.id} className={exp.has_anomaly ? "row-anomaly" : ""}>
                   <td>
-                    <div style={{ fontWeight: 700, color: "#f8fafc" }}>{exp.merchant}</div>
-                    <div style={{ fontSize: "0.74rem", color: "#94a3b8", marginTop: 2 }}>
-                      {exp.description || "Standard ledger entry"}
+                    <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{exp.merchant}</div>
+                    <div style={{ fontSize: "0.74rem", color: "var(--text-muted)", marginTop: 1 }}>
+                      {exp.description || "—"}
                     </div>
                   </td>
-                  <td>
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 7,
-                        fontSize: "0.78rem",
-                        color: "#e2e8f0",
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: 8,
-                          height: 8,
-                          borderRadius: "50%",
-                          background: exp.category?.color || "#22d3ee",
-                        }}
-                      />
-                      {exp.category?.name || "Uncategorized"}
-                    </span>
+                  <td style={{ color: "var(--text-secondary)", fontSize: "0.8rem" }}>
+                    {exp.category?.name || "Uncategorized"}
                   </td>
-                  <td className="mono" style={{ fontSize: "0.76rem", color: "#94a3b8" }}>
+                  <td className="mono" style={{ fontSize: "0.76rem", color: "var(--text-secondary)" }}>
                     {formatTimestamp(exp.occurred_at)}
                   </td>
-                  <td>
-                    <span
-                      className="mono"
-                      style={{
-                        fontSize: "0.72rem",
-                        color: "#cbd5e1",
-                        background: "rgba(30,41,59,0.7)",
-                        padding: "3px 8px",
-                        borderRadius: 7,
-                      }}
-                    >
-                      {exp.payment_method.replace("_", " ")}
-                    </span>
+                  <td style={{ fontSize: "0.76rem", color: "var(--text-secondary)", textTransform: "capitalize" }}>
+                    {exp.payment_method.replace("_", " ")}
                   </td>
                   <td>
                     {exp.has_anomaly ? (
                       <span className={`severity-badge sev-${exp.max_severity || "high"}`}>
                         <AlertOctagon size={11} />
-                        {exp.max_severity} · {Math.round(exp.max_anomaly_score || 0)}
+                        {exp.max_severity}
                       </span>
                     ) : (
-                      <span className="severity-badge sev-normal">Nominal</span>
+                      <span className="severity-badge sev-normal">Normal</span>
                     )}
                   </td>
                   <td>
@@ -186,8 +187,7 @@ export function ExpenseLedgerTable({
                     style={{
                       textAlign: "right",
                       fontWeight: 700,
-                      fontSize: "0.9rem",
-                      color: exp.has_anomaly ? "#fda4af" : "#f8fafc",
+                      color: exp.has_anomaly ? "var(--accent-vermilion)" : "var(--text-primary)",
                     }}
                   >
                     {formatCurrency(exp.amount)}
@@ -205,8 +205,9 @@ export function ExpenseLedgerTable({
                       <button
                         type="button"
                         className="btn btn-ghost btn-xs"
-                        style={{ color: "#fda4af" }}
+                        style={{ color: "var(--accent-vermilion)" }}
                         onClick={() => void onDelete(exp)}
+                        title="Delete expense"
                       >
                         <Trash2 size={12} />
                       </button>
@@ -217,6 +218,64 @@ export function ExpenseLedgerTable({
             )}
           </tbody>
         </table>
+      </div>
+
+      <div className="pagination-bar">
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span>
+            Showing <strong className="mono">{startItem}–{endItem}</strong> of{" "}
+            <strong className="mono">{total}</strong>
+          </span>
+          <select
+            className="select-field"
+            style={{ padding: "4px 8px", fontSize: "0.76rem" }}
+            value={pageSize}
+            onChange={(e) => onPageSizeChange(Number(e.target.value))}
+          >
+            <option value={10}>10 / page</option>
+            <option value={25}>25 / page</option>
+            <option value={50}>50 / page</option>
+          </select>
+        </div>
+
+        <div className="pagination-controls">
+          <button
+            type="button"
+            className="page-btn"
+            disabled={safePage <= 1}
+            onClick={() => onPageChange(safePage - 1)}
+            title="Previous page"
+          >
+            <ChevronLeft size={14} />
+          </button>
+
+          {pageNumbers.map((item, idx) =>
+            item === "..." ? (
+              <span key={`ellipsis-${idx}`} style={{ padding: "0 4px", color: "var(--text-muted)" }}>
+                …
+              </span>
+            ) : (
+              <button
+                key={item}
+                type="button"
+                className={`page-btn ${item === safePage ? "active" : ""}`}
+                onClick={() => onPageChange(item)}
+              >
+                {item}
+              </button>
+            )
+          )}
+
+          <button
+            type="button"
+            className="page-btn"
+            disabled={safePage >= totalPages}
+            onClick={() => onPageChange(safePage + 1)}
+            title="Next page"
+          >
+            <ChevronRight size={14} />
+          </button>
+        </div>
       </div>
     </section>
   );

@@ -40,96 +40,96 @@ export function App() {
   };
 
   return (
-    <>
-      <div className="observatory-grid" />
-      <div className="app-shell">
-        <TopBar
-          wsState={ledger.wsState}
-          wsLatencyMs={ledger.wsLatencyMs}
-          connectedClients={ledger.connectedClients}
-          workerMode={ledger.summary?.telemetry.worker_mode || "embedded"}
-          simulatingSpike={simulatingSpike}
-          onLogExpense={openCreateDrawer}
-          onSimulateSpike={() => void handleSimulateSpike()}
-          onOpenLab={() => setLabOpen(true)}
-        />
+    <div className="app-shell">
+      <TopBar
+        wsState={ledger.wsState}
+        wsLatencyMs={ledger.wsLatencyMs}
+        connectedClients={ledger.connectedClients}
+        workerMode={ledger.summary?.telemetry.worker_mode || "embedded"}
+        simulatingSpike={simulatingSpike}
+        onLogExpense={openCreateDrawer}
+        onSimulateSpike={() => void handleSimulateSpike()}
+        onOpenLab={() => setLabOpen(true)}
+      />
 
-        {ledger.error && (
-          <div
-            className="glass-panel"
-            style={{
-              padding: "14px 18px",
-              marginBottom: 20,
-              borderColor: "rgba(244,63,94,0.45)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-            }}
-          >
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 9, color: "#fda4af", fontSize: "0.84rem" }}>
-              <AlertCircle size={17} />
-              {ledger.error}
-            </span>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => void ledger.refresh()}>
-              <RefreshCw size={13} />
-              Retry
-            </button>
+      {ledger.error && (
+        <div
+          className="card"
+          style={{
+            padding: "12px 16px",
+            marginBottom: 18,
+            borderColor: "var(--accent-vermilion-border)",
+            background: "var(--accent-vermilion-soft)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "var(--accent-vermilion)", fontSize: "0.83rem", fontWeight: 600 }}>
+            <AlertCircle size={16} />
+            {ledger.error}
+          </span>
+          <button type="button" className="btn btn-ghost btn-xs" onClick={() => void ledger.refresh()}>
+            <RefreshCw size={12} />
+            Retry
+          </button>
+        </div>
+      )}
+
+      {ledger.loading && !ledger.summary ? (
+        <div className="card" style={{ padding: "64px 24px", textAlign: "center", color: "var(--text-secondary)" }}>
+          <div className="panel-title" style={{ marginBottom: 6 }}>
+            Loading PulseLedger...
           </div>
-        )}
+          <div style={{ fontSize: "0.82rem" }}>Fetching expenses, baselines, and anomaly alerts</div>
+        </div>
+      ) : (
+        <>
+          <HeroTelemetry summary={ledger.summary} daysWindow={ledger.daysWindow} />
 
-        {ledger.loading && !ledger.summary ? (
-          <div className="glass-panel" style={{ padding: "80px 24px", textAlign: "center", color: "#94a3b8" }}>
-            <div className="serif-display" style={{ fontSize: "1.8rem", color: "#f8fafc", marginBottom: 8 }}>
-              Calibrating PulseLedger Observatory...
-            </div>
-            <div className="mono" style={{ fontSize: "0.8rem" }}>
-              Hydrating PostgreSQL ledger, MAD baselines, and IsolationForest telemetry
-            </div>
-          </div>
-        ) : (
-          <>
-            <HeroTelemetry summary={ledger.summary} daysWindow={ledger.daysWindow} />
-
-            <div className="observatory-main">
-              <SpendPulseChart
-                dailySeries={ledger.summary?.daily_series || []}
-                forecastSeries={ledger.summary?.forecast_series || []}
-                daysWindow={ledger.daysWindow}
-                onChangeDays={ledger.setDaysWindow}
-              />
-
-              <AnomalyRadarPanel
-                alertsData={ledger.alertsData}
-                statusFilter={ledger.alertStatusFilter}
-                onStatusFilterChange={ledger.setAlertStatusFilter}
-                onInspect={(alert) => setInspectingAlert(alert)}
-                onTriage={ledger.triageAlert}
-              />
-            </div>
-
-            <CategoryRadialDeck
-              categories={ledger.categories}
-              selectedCategoryId={ledger.selectedCategoryId}
-              onSelectCategory={ledger.setSelectedCategoryId}
+          <div className="workspace-grid">
+            <SpendPulseChart
+              dailySeries={ledger.summary?.daily_series || []}
+              forecastSeries={ledger.summary?.forecast_series || []}
+              daysWindow={ledger.daysWindow}
+              onChangeDays={ledger.setDaysWindow}
             />
 
-            <ExpenseLedgerTable
-              expenses={ledger.expenses}
-              total={ledger.expenseTotal}
-              categories={ledger.categories}
-              selectedCategoryId={ledger.selectedCategoryId}
-              searchQuery={ledger.searchQuery}
-              anomaliesOnly={ledger.anomaliesOnly}
-              onSearchChange={ledger.setSearchQuery}
-              onCategoryChange={ledger.setSelectedCategoryId}
-              onAnomaliesOnlyChange={ledger.setAnomaliesOnly}
-              onEdit={openEditDrawer}
-              onDelete={ledger.deleteExpense}
+            <AnomalyRadarPanel
+              alertsData={ledger.alertsData}
+              statusFilter={ledger.alertStatusFilter}
+              onStatusFilterChange={ledger.setAlertStatusFilter}
+              onInspect={(alert) => setInspectingAlert(alert)}
+              onTriage={ledger.triageAlert}
             />
-          </>
-        )}
-      </div>
+          </div>
+
+          <CategoryRadialDeck
+            categories={ledger.categories}
+            selectedCategoryId={ledger.selectedCategoryId}
+            onSelectCategory={ledger.setSelectedCategoryId}
+          />
+
+          <ExpenseLedgerTable
+            expenses={ledger.expenses}
+            total={ledger.expenseTotal}
+            page={ledger.page}
+            pageSize={ledger.pageSize}
+            categories={ledger.categories}
+            selectedCategoryId={ledger.selectedCategoryId}
+            searchQuery={ledger.searchQuery}
+            anomaliesOnly={ledger.anomaliesOnly}
+            onPageChange={ledger.setPage}
+            onPageSizeChange={ledger.changePageSize}
+            onSearchChange={ledger.setSearchQuery}
+            onCategoryChange={ledger.setSelectedCategoryId}
+            onAnomaliesOnlyChange={ledger.setAnomaliesOnly}
+            onEdit={openEditDrawer}
+            onDelete={ledger.deleteExpense}
+          />
+        </>
+      )}
 
       <ExpenseDrawerModal
         open={drawerOpen}
@@ -159,10 +159,10 @@ export function App() {
           {ledger.toasts.map((toast) => (
             <div key={toast.id} className={`toast-item toast-${toast.kind}`}>
               <div>
-                <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "#f8fafc", marginBottom: 3 }}>
+                <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-primary)", marginBottom: 2 }}>
                   {toast.title}
                 </div>
-                <div style={{ fontSize: "0.76rem", color: "#cbd5e1", lineHeight: 1.4 }}>
+                <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", lineHeight: 1.4 }}>
                   {toast.body}
                 </div>
               </div>
@@ -171,7 +171,7 @@ export function App() {
                 style={{
                   background: "transparent",
                   border: "none",
-                  color: "#94a3b8",
+                  color: "var(--text-muted)",
                   cursor: "pointer",
                   padding: 2,
                 }}
@@ -183,7 +183,7 @@ export function App() {
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
