@@ -34,6 +34,7 @@ export interface Expense {
   currency: string;
   payment_method: string;
   occurred_at: string;
+  utc_offset_minutes: number;
   is_recurring: boolean;
   idempotency_key: string | null;
   version: number;
@@ -60,6 +61,7 @@ export interface ExpenseCreatePayload {
   currency?: string;
   payment_method: string;
   occurred_at?: string;
+  utc_offset_minutes?: number;
   is_recurring: boolean;
   idempotency_key?: string;
 }
@@ -72,6 +74,7 @@ export interface ExpenseUpdatePayload {
   amount?: string;
   payment_method?: string;
   occurred_at?: string;
+  utc_offset_minutes?: number;
   is_recurring?: boolean;
 }
 
@@ -195,6 +198,7 @@ export interface OutboxEventRecord {
   aggregate_id: string;
   status: string;
   attempts: number;
+  last_error: string | null;
   created_at: string;
   processed_at: string | null;
   payload: Record<string, unknown>;

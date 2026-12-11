@@ -24,6 +24,42 @@ export class ApiConflictError extends Error {
   }
 }
 
+export function localUtcOffsetMinutes(at: Date = new Date()): number {
+  return -at.getTimezoneOffset();
+}
+
+interface ValidationIssue {
+  loc?: Array<string | number>;
+  msg?: string;
+}
+
+function describeField(loc: Array<string | number> | undefined): string {
+  if (!loc || loc.length === 0) return "";
+  const parts = loc.filter((part) => part !== "body" && part !== "query" && part !== "path");
+  if (parts.length === 0) return "";
+  return String(parts[parts.length - 1]).replace(/_/g, " ");
+}
+
+export function formatApiDetail(detail: unknown, fallback: string): string {
+  if (!detail) return fallback;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((issue: ValidationIssue) => {
+        const field = describeField(issue.loc);
+        const msg = String(issue.msg || "is invalid").replace(/^Value error, /, "");
+        return field ? `${field}: ${msg}` : msg;
+      })
+      .filter(Boolean);
+    return messages.length > 0 ? messages.join("; ") : fallback;
+  }
+  if (typeof detail === "object") {
+    const record = detail as Record<string, unknown>;
+    if (typeof record.message === "string") return record.message;
+  }
+  return fallback;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
@@ -38,12 +74,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (body?.detail?.error === "version_conflict") {
       throw new ApiConflictError(body.detail as VersionConflictErrorData);
     }
-    throw new Error(body?.detail?.message || body?.detail || "Conflict detected");
+    throw new Error(formatApiDetail(body?.detail, "Conflict detected"));
   }
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body?.detail || `Request failed (${res.status})`);
+    throw new Error(formatApiDetail(body?.detail, `Request failed (${res.status})`));
   }
 
   if (res.status === 204) {
@@ -53,7 +89,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  getCategories: () => request<Category[]>("/api/v1/categories"),
+  getCategories: () =>
+    request<Category[]>(`/api/v1/categories?tz_offset_minutes=${localUtcOffsetMinutes()}`),
 
   getExpenses: (params?: {
     category_id?: string;
@@ -64,7 +101,7 @@ export const api = {
   }) => {
     const query = new URLSearchParams();
     if (params?.category_id) query.set("category_id", params.category_id);
-    if (params?.search) query.set("search", params.search);
+    if (params?.search?.trim()) query.set("search", params.search.trim());
     if (params?.anomalies_only) query.set("anomalies_only", "true");
     if (params?.limit) query.set("limit", String(params.limit));
     if (params?.offset) query.set("offset", String(params.offset));
@@ -109,13 +146,16 @@ export const api = {
     }),
 
   getAnalyticsSummary: (days = 30) =>
-    request<AnalyticsSummary>(`/api/v1/analytics/summary?days=${days}`),
+    request<AnalyticsSummary>(
+      `/api/v1/analytics/summary?days=${days}&tz_offset_minutes=${localUtcOffsetMinutes()}`
+    ),
 
   previewRisk: (payload: {
     category_id: string;
     merchant: string;
     amount: string;
     occurred_at?: string;
+    utc_offset_minutes?: number;
   }) =>
     request<RiskPreviewResult>("/api/v1/analytics/preview-risk", {
       method: "POST",
@@ -125,6 +165,7 @@ export const api = {
   simulateSpike: () =>
     request<Expense>("/api/v1/analytics/simulate-spike", {
       method: "POST",
+      body: JSON.stringify({ utc_offset_minutes: localUtcOffsetMinutes() }),
     }),
 
   getOutbox: (limit = 20) =>

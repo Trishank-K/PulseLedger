@@ -43,3 +43,29 @@ export function formatDetectorLabel(detector: string): string {
   };
   return map[detector] || detector;
 }
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+export function toLocalDateTimeInput(value: Date | string = new Date()): string {
+  const d = typeof value === "string" ? new Date(value) : value;
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+export function formatUtcOffset(offsetMinutes: number): string {
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const abs = Math.abs(offsetMinutes);
+  return `${sign}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+}
+
+export function localDateTimeInputToIso(
+  value: string
+): { occurred_at: string; utc_offset_minutes: number } | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return null;
+  const offset = -d.getTimezoneOffset();
+  return { occurred_at: `${value}:00${formatUtcOffset(offset)}`, utc_offset_minutes: offset };
+}

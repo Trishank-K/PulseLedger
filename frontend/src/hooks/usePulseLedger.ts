@@ -19,6 +19,18 @@ export interface ToastNotice {
   body: string;
 }
 
+const SEARCH_DEBOUNCE_MS = 300;
+const SILENT_REFRESH_DELAY_MS = 220;
+const REFRESH_EVENT_TYPES = new Set([
+  "expense.created",
+  "expense.updated",
+  "expense.deleted",
+  "alert.created",
+  "alert.updated",
+  "alert.cleared",
+  "baseline.updated",
+]);
+
 export function usePulseLedger() {
   const [daysWindow, setDaysWindowState] = useState<number>(30);
   const [chartLoading, setChartLoading] = useState<boolean>(false);
@@ -39,6 +51,7 @@ export function usePulseLedger() {
   const [error, setError] = useState<string | null>(null);
 
   const [selectedCategoryId, setSelectedCategoryIdState] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState<string>("");
   const [searchQuery, setSearchQueryState] = useState<string>("");
   const [anomaliesOnly, setAnomaliesOnlyState] = useState<boolean>(false);
   const [alertStatusFilter, setAlertStatusFilter] = useState<string>("open");
@@ -52,6 +65,9 @@ export function usePulseLedger() {
   const refreshTimerRef = useRef<number | null>(null);
   const daysWindowRef = useRef<number>(30);
   const summaryReqRef = useRef<number>(0);
+  const fetchSeqRef = useRef<number>(0);
+  const fetchAllRef = useRef<(silent?: boolean) => Promise<void>>(async () => undefined);
+  const pushToastRef = useRef<(notice: Omit<ToastNotice, "id">) => void>(() => undefined);
 
   const setDaysWindow = useCallback((nextDays: number) => {
     if (nextDays === daysWindowRef.current) return;
@@ -83,9 +99,18 @@ export function usePulseLedger() {
   }, []);
 
   const setSearchQuery = useCallback((value: string) => {
-    setSearchQueryState(value);
-    setPage(1);
+    setSearchInput(value);
   }, []);
+
+  useEffect(() => {
+    const normalized = searchInput.trim();
+    if (normalized === searchQuery) return;
+    const timer = window.setTimeout(() => {
+      setSearchQueryState(normalized);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, searchQuery]);
 
   const setAnomaliesOnly = useCallback((value: boolean) => {
     setAnomaliesOnlyState(value);
@@ -119,6 +144,8 @@ export function usePulseLedger() {
 
   const fetchAll = useCallback(
     async (silent = false) => {
+      const seq = ++fetchSeqRef.current;
+      const requestedDays = daysWindowRef.current;
       if (!silent) {
         setLoading(true);
       }
@@ -126,7 +153,7 @@ export function usePulseLedger() {
         const offset = (page - 1) * pageSize;
         const [cats, sum, expRes, alertRes] = await Promise.all([
           api.getCategories(),
-          api.getAnalyticsSummary(daysWindowRef.current),
+          api.getAnalyticsSummary(requestedDays),
           api.getExpenses({
             category_id: selectedCategoryId || undefined,
             search: searchQuery || undefined,
@@ -136,17 +163,26 @@ export function usePulseLedger() {
           }),
           api.getAlerts({ status: alertStatusFilter, limit: 50 }),
         ]);
+        if (seq !== fetchSeqRef.current) return;
+        const lastPage = Math.max(1, Math.ceil(expRes.total / pageSize));
+        if (page > lastPage) {
+          setPage(lastPage);
+          return;
+        }
         setCategories(cats);
-        setSummary(sum);
+        if (requestedDays === daysWindowRef.current) {
+          setSummary(sum);
+        }
         setExpenses(expRes.items);
         setExpenseTotal(expRes.total);
         setAlertsData(alertRes);
         setConnectedClients(sum.telemetry.ws_connected_clients || 1);
         setError(null);
       } catch (err) {
+        if (seq !== fetchSeqRef.current) return;
         setError(err instanceof Error ? err.message : "Failed to load ledger data");
       } finally {
-        if (!silent) {
+        if (!silent && seq === fetchSeqRef.current) {
           setLoading(false);
         }
       }
@@ -154,22 +190,31 @@ export function usePulseLedger() {
     [selectedCategoryId, searchQuery, anomaliesOnly, alertStatusFilter, page, pageSize]
   );
 
+  useEffect(() => {
+    fetchAllRef.current = fetchAll;
+  }, [fetchAll]);
+
+  useEffect(() => {
+    pushToastRef.current = pushToast;
+  }, [pushToast]);
+
   const scheduleSilentRefresh = useCallback(() => {
     if (refreshTimerRef.current !== null) {
       window.clearTimeout(refreshTimerRef.current);
     }
     refreshTimerRef.current = window.setTimeout(() => {
-      void fetchAll(true);
-    }, 220);
-  }, [fetchAll]);
+      refreshTimerRef.current = null;
+      void fetchAllRef.current(true);
+    }, SILENT_REFRESH_DELAY_MS);
+  }, []);
 
   useEffect(() => {
     void fetchAll(false);
   }, [fetchAll]);
 
   useEffect(() => {
-    const wsClient = new LiveStreamClient(
-      (msg) => {
+    const wsClient = new LiveStreamClient({
+      onMessage: (msg) => {
         if (msg.type === "system.connected" || msg.type === "system.pong") {
           const count = Number(msg.payload?.connected_clients || 1);
           setConnectedClients(count);
@@ -185,40 +230,41 @@ export function usePulseLedger() {
             style: "currency",
             currency: "USD",
           });
-          pushToast({
+          pushToastRef.current({
             kind: "alert",
             title: `Anomaly flagged · ${score}/100`,
             body: `${title} (${actual})`,
           });
         }
 
-        if (
-          msg.type === "expense.created" ||
-          msg.type === "expense.updated" ||
-          msg.type === "expense.deleted" ||
-          msg.type === "alert.created" ||
-          msg.type === "alert.updated" ||
-          msg.type === "baseline.updated"
-        ) {
+        if (REFRESH_EVENT_TYPES.has(msg.type)) {
           scheduleSilentRefresh();
         }
       },
-      (state, latency) => {
+      onStatus: (state, latency) => {
         setWsState(state);
         if (latency !== undefined) {
           setWsLatencyMs(latency);
         }
-      }
-    );
+      },
+      onResync: () => {
+        if (refreshTimerRef.current !== null) {
+          window.clearTimeout(refreshTimerRef.current);
+          refreshTimerRef.current = null;
+        }
+        void fetchAllRef.current(true);
+      },
+    });
 
     wsClient.connect();
     return () => {
       wsClient.disconnect();
       if (refreshTimerRef.current !== null) {
         window.clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = null;
       }
     };
-  }, [pushToast, scheduleSilentRefresh]);
+  }, [scheduleSilentRefresh]);
 
   const createExpense = useCallback(
     async (payload: ExpenseCreatePayload) => {
@@ -257,20 +303,50 @@ export function usePulseLedger() {
 
   const deleteExpense = useCallback(
     async (expense: Expense) => {
-      await api.deleteExpense(expense.id);
+      try {
+        await api.deleteExpense(expense.id);
+      } catch (err) {
+        pushToast({
+          kind: "error",
+          title: "Delete failed",
+          body: err instanceof Error ? err.message : "Could not delete expense",
+        });
+        scheduleSilentRefresh();
+        return;
+      }
       pushToast({
         kind: "info",
         title: "Expense deleted",
         body: `${expense.merchant} ($${Number(expense.amount).toFixed(2)}) removed`,
       });
-      scheduleSilentRefresh();
+      const remainingTotal = Math.max(0, expenseTotal - 1);
+      const lastPage = Math.max(1, Math.ceil(remainingTotal / pageSize));
+      if (page > lastPage) {
+        setPage(lastPage);
+      } else {
+        scheduleSilentRefresh();
+      }
     },
-    [pushToast, scheduleSilentRefresh]
+    [expenseTotal, page, pageSize, pushToast, scheduleSilentRefresh]
   );
 
   const triageAlert = useCallback(
     async (alert: AnomalyAlert, status: AnomalyAlert["status"]) => {
-      await api.triageAlert(alert.id, status, alert.version);
+      try {
+        await api.triageAlert(alert.id, status, alert.version);
+      } catch (err) {
+        pushToast({
+          kind: "error",
+          title: "Alert changed elsewhere",
+          body:
+            err instanceof Error
+              ? `${err.message}. Showing the latest version.`
+              : "Showing the latest version.",
+        });
+        await fetchAlerts().catch(() => undefined);
+        scheduleSilentRefresh();
+        return;
+      }
       pushToast({
         kind: "success",
         title: `Alert ${status}`,
@@ -313,7 +389,7 @@ export function usePulseLedger() {
     error,
     selectedCategoryId,
     setSelectedCategoryId,
-    searchQuery,
+    searchQuery: searchInput,
     setSearchQuery,
     anomaliesOnly,
     setAnomaliesOnly,
