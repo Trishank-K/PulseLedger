@@ -7,11 +7,11 @@ class ModifiedZScoreDetector(BaseDetector):
     weight = 0.38
 
     def evaluate(self, ctx: DetectionContext) -> DetectionSignal:
-        amount = float(ctx.expense.amount)
-        prior_amounts = [float(e.amount) for e in ctx.category_history if e.id != ctx.expense.id]
+        amount = ctx.expense.amount
+        prior_amounts = [e.amount for e in ctx.category_history if e.id != ctx.expense.id]
 
         if len(prior_amounts) < 4:
-            budget = float(ctx.category.monthly_budget)
+            budget = ctx.category.monthly_budget
             ratio = amount / max(budget, 1.0)
             triggered = ratio >= 0.35
             score = min(100.0, max(0.0, (ratio - 0.15) * 220.0)) if triggered else min(20.0, ratio * 50.0)
@@ -47,7 +47,7 @@ class ModifiedZScoreDetector(BaseDetector):
         else:
             modified_z = (amount - median) / max(median * 0.15, 1.0)
 
-        sensitivity = max(0.4, float(ctx.category.alert_sensitivity))
+        sensitivity = max(0.4, ctx.category.alert_sensitivity)
         threshold = 3.2 / sensitivity
         ratio_to_median = amount / max(median, 1.0)
         triggered = amount >= 20.0 and modified_z >= threshold and ratio_to_median >= 1.85

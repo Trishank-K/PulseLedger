@@ -16,14 +16,14 @@ class VelocityBurstDetector(BaseDetector):
             for e in ctx.category_history
             if e.id != ctx.expense.id and window_start <= e.occurred_at <= window_end
         ]
-        target_merchant = ctx.expense.merchant.strip().lower()
+        target_merchant = ctx.expense.merchant_key
         same_merchant_recent = [
-            e for e in same_cat_recent if e.merchant.strip().lower() == target_merchant
+            e for e in same_cat_recent if e.merchant_key == target_merchant
         ]
 
         burst_count = len(same_cat_recent) + 1
         merchant_burst_count = len(same_merchant_recent) + 1
-        window_total = float(ctx.expense.amount) + sum(float(e.amount) for e in same_cat_recent)
+        window_total = ctx.expense.amount + sum(e.amount for e in same_cat_recent)
 
         triggered = merchant_burst_count >= 3 or burst_count >= 4
         if merchant_burst_count >= 3:

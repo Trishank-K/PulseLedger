@@ -10,6 +10,7 @@ class EventType(str, Enum):
     EXPENSE_DELETED = "expense.deleted"
     ALERT_CREATED = "alert.created"
     ALERT_UPDATED = "alert.updated"
+    ALERT_CLEARED = "alert.cleared"
     BASELINE_UPDATED = "baseline.updated"
     OUTBOX_WAKE = "outbox.wake"
 

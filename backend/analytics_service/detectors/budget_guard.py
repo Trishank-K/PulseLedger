@@ -6,8 +6,8 @@ class BudgetGuardDetector(BaseDetector):
     weight = 0.14
 
     def evaluate(self, ctx: DetectionContext) -> DetectionSignal:
-        budget = max(float(ctx.category.monthly_budget), 1.0)
-        amount = float(ctx.expense.amount)
+        budget = max(ctx.category.monthly_budget, 1.0)
+        amount = ctx.expense.amount
         month_spend = ctx.month_spend_including_current
         prior_spend = max(0.0, month_spend - amount)
         prior_utilization_pct = (prior_spend / budget) * 100.0

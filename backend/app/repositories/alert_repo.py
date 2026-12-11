@@ -121,6 +121,5 @@ class AlertRepository:
                 return None
             raise AlertVersionConflictError(expected_version, current.version)
 
-        await self.session.commit()
         self.session.expire_all()
         return await self.get_by_id(alert_id)
