@@ -342,11 +342,41 @@ body {
   min-height: 0;
   margin-top: 12px;
   transition: opacity 0.16s ease;
-  will-change: opacity;
+  will-change: opacity, clip-path;
 }
 
 .chart-stage-loading {
-  opacity: 0.45;
+  opacity: 0.4;
+}
+
+.chart-sweep-a {
+  animation: chartSweepA 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.chart-sweep-b {
+  animation: chartSweepB 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes chartSweepA {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.5;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+}
+
+@keyframes chartSweepB {
+  from {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.5;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
 }
 
 .anomaly-panel {

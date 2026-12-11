@@ -36,10 +36,10 @@ export function formatTimestamp(iso: string): string {
 
 export function formatDetectorLabel(detector: string): string {
   const map: Record<string, string> = {
-    modified_zscore: "MAD Z-Score",
-    isolation_forest: "ML IsolationForest",
-    velocity_burst: "Velocity Burst",
-    budget_guard: "Budget Guard",
+    modified_zscore: "Large Amount",
+    isolation_forest: "Unusual Pattern",
+    velocity_burst: "Repeated Charges",
+    budget_guard: "Over Budget",
   };
   return map[detector] || detector;
 }

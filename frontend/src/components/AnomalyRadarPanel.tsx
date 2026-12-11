@@ -22,13 +22,13 @@ export function AnomalyRadarPanel({
       <div className="panel-header">
         <div>
           <div className="panel-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            Flagged Anomalies
+            Unusual Spending
             {alertsData.open_count > 0 && (
               <span className="severity-badge sev-critical mono">{alertsData.open_count}</span>
             )}
           </div>
           <div className="panel-subtitle">
-            Review unusual charges and inspect detector evidence
+            Charges that stand out from your normal spending habits
           </div>
         </div>
         <div className="segmented">

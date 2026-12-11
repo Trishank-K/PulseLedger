@@ -325,22 +325,22 @@ export function ExpenseDrawerModal({
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
               <span style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--text-primary)" }}>
-                Pre-flight Anomaly Check
+                Spending Check
               </span>
               {previewLoading ? (
-                <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
-                  Scoring...
+                <span style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
+                  Checking...
                 </span>
               ) : preview ? (
-                <span className={`severity-badge sev-${preview.severity} mono`}>
-                  {preview.will_trigger_alert ? `${preview.severity} · ${Math.round(preview.anomaly_score)}` : "Normal"}
+                <span className={`severity-badge sev-${preview.severity}`}>
+                  {preview.will_trigger_alert ? "Looks unusual" : "Looks normal"}
                 </span>
               ) : null}
             </div>
 
             {!preview ? (
               <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
-                Enter merchant and amount to preview detector scores before saving.
+                Enter a merchant and amount to check whether this stands out from your usual spending.
               </p>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -356,18 +356,17 @@ export function ExpenseDrawerModal({
                 >
                   {preview.will_trigger_alert ? <AlertTriangle size={14} /> : <ShieldCheck size={14} />}
                   {preview.will_trigger_alert
-                    ? "Expected to trigger an anomaly alert on save."
-                    : "Within expected category spend range."}
+                    ? "Higher or more unusual than past expenses — will be flagged for review."
+                    : "In line with your typical spending for this category."}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                  {preview.signals.map((sig) => (
-                    <span
-                      key={sig.detector}
-                      className={`detector-chip ${sig.triggered ? "triggered" : ""}`}
-                    >
-                      {formatDetectorLabel(sig.detector)} {Math.round(sig.score)}
-                    </span>
-                  ))}
+                  {preview.signals
+                    .filter((sig) => sig.triggered)
+                    .map((sig) => (
+                      <span key={sig.detector} className="detector-chip triggered">
+                        {formatDetectorLabel(sig.detector)}
+                      </span>
+                    ))}
                 </div>
               </div>
             )}

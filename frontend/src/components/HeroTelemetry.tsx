@@ -37,11 +37,11 @@ export function HeroTelemetry({ summary, daysWindow }: HeroTelemetryProps) {
 
       <div className="kpi-cell">
         <div className="kpi-label">
-          <span>Open Anomalies</span>
+          <span>Needs Review</span>
           <span
             className={`severity-badge ${openAlerts > 0 ? "sev-critical" : "sev-normal"}`}
           >
-            {openAlerts > 0 ? `${criticalAlerts} critical` : "Clear"}
+            {openAlerts > 0 ? `${criticalAlerts} urgent` : "All clear"}
           </span>
         </div>
         <div
@@ -51,8 +51,8 @@ export function HeroTelemetry({ summary, daysWindow }: HeroTelemetryProps) {
           {openAlerts}
         </div>
         <div className="kpi-foot">
-          <span>Risk index {Math.round(summary?.anomaly_risk_index ?? 0)}/100</span>
-          <span>{summary?.telemetry.model_ready ? "ML active" : "Warming up"}</span>
+          <span>{openAlerts > 0 ? "Unusual charges flagged" : "No unusual spending"}</span>
+          <span>Auto-alerts on</span>
         </div>
       </div>
 
@@ -87,22 +87,22 @@ export function HeroTelemetry({ summary, daysWindow }: HeroTelemetryProps) {
           </div>
           <div className="kpi-foot">
             <span>Across all categories</span>
-            <span>{summary?.telemetry.outbox.processed ?? 0} analyzed</span>
+            <span>{summary?.telemetry.total_samples_analyzed ?? 0} expenses tracked</span>
           </div>
         </div>
       </div>
 
       <div className="kpi-cell">
         <div className="kpi-label">
-          <span>7-Day Projection</span>
+          <span>Next 7 Days (Est.)</span>
           <span style={{ fontSize: "0.71rem", color: "var(--accent-indigo)", fontWeight: 600 }}>
-            Baseline trend
+            Forecast
           </span>
         </div>
         <div className="kpi-value mono">{formatCurrency(projected7d)}</div>
         <div className="kpi-foot">
-          <span>Est. {formatCurrency(projected7d / 7)}/day</span>
-          <span>Outlier-adjusted</span>
+          <span>About {formatCurrency(projected7d / 7)}/day</span>
+          <span>Based on usual pace</span>
         </div>
       </div>
     </section>

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   ComposedChart,
@@ -30,6 +30,7 @@ interface ChartDatum {
   forecastSpend: number | null;
   forecastUpper: number | null;
   forecastLower: number | null;
+  isForecastAnchor: boolean;
 }
 
 interface CustomDotProps {
@@ -65,6 +66,29 @@ function renderAnomalyDot({ cx, cy, payload, index }: CustomDotProps) {
   );
 }
 
+function renderForecastDot({ cx, cy, payload, index }: CustomDotProps) {
+  if (
+    !payload ||
+    payload.forecastSpend === null ||
+    payload.isForecastAnchor ||
+    cx === undefined ||
+    cy === undefined
+  ) {
+    return <g key={`f-empty-${index}`} />;
+  }
+
+  return (
+    <circle
+      key={`f-dot-${payload.day}`}
+      cx={cx}
+      cy={cy}
+      r={2.5}
+      fill="#4f46e5"
+      stroke="none"
+    />
+  );
+}
+
 function CustomTooltip({
   active,
   payload,
@@ -95,15 +119,15 @@ function CustomTooltip({
           {row.label}
         </span>
         {isForecast ? (
-          <span className="severity-badge sev-low">Forecast</span>
+          <span className="severity-badge sev-low">Estimate</span>
         ) : row.anomalyCount > 0 ? (
-          <span className="severity-badge sev-critical">Anomaly</span>
+          <span className="severity-badge sev-critical">Unusual</span>
         ) : null}
       </div>
 
       {row.actualSpend !== null && (
         <div style={{ display: "flex", justifyContent: "space-between", gap: 16, fontSize: "0.8rem" }}>
-          <span style={{ color: "#525866" }}>Daily spend</span>
+          <span style={{ color: "#525866" }}>Total spent</span>
           <span className="mono" style={{ fontWeight: 700, color: "#111318" }}>
             {formatCurrency(row.actualSpend)}
           </span>
@@ -112,23 +136,23 @@ function CustomTooltip({
 
       {row.rollingAvg !== null && (
         <div style={{ display: "flex", justifyContent: "space-between", gap: 16, fontSize: "0.77rem" }}>
-          <span style={{ color: "#525866" }}>7-day avg</span>
+          <span style={{ color: "#525866" }}>Typical daily pace</span>
           <span className="mono" style={{ color: "#0f5132" }}>
             {formatCurrency(row.rollingAvg)}
           </span>
         </div>
       )}
 
-      {row.forecastSpend !== null && (
+      {isForecast && row.forecastSpend !== null && (
         <>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 16, fontSize: "0.8rem" }}>
-            <span style={{ color: "#525866" }}>Projected</span>
+            <span style={{ color: "#525866" }}>Expected spend</span>
             <span className="mono" style={{ fontWeight: 700, color: "#4f46e5" }}>
               {formatCurrency(row.forecastSpend)}
             </span>
           </div>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 16, fontSize: "0.75rem" }}>
-            <span style={{ color: "#858b99" }}>80% range</span>
+            <span style={{ color: "#858b99" }}>Likely range</span>
             <span className="mono" style={{ color: "#525866" }}>
               {formatCurrency(row.forecastLower)} – {formatCurrency(row.forecastUpper)}
             </span>
@@ -150,8 +174,8 @@ function CustomTooltip({
             fontWeight: 600,
           }}
         >
-          <span>{row.anomalyCount} flagged spike{row.anomalyCount > 1 ? "s" : ""}</span>
-          <span className="mono">Score {row.maxScore.toFixed(0)}/100</span>
+          <span>{row.anomalyCount} unusual charge{row.anomalyCount > 1 ? "s" : ""}</span>
+          <span>Needs review</span>
         </div>
       )}
     </div>
@@ -165,20 +189,33 @@ export function SpendPulseChart({
   isSwitching,
   onChangeDays,
 }: SpendPulseChartProps) {
+  const [sweepToggle, setSweepToggle] = useState<number>(0);
+  const prevSeriesLenRef = useRef<number>(dailySeries.length);
+
+  useEffect(() => {
+    if (!isSwitching && dailySeries.length !== prevSeriesLenRef.current) {
+      prevSeriesLenRef.current = dailySeries.length;
+      setSweepToggle((prev) => prev + 1);
+    }
+  }, [dailySeries.length, isSwitching]);
+
   const chartData = useMemo<ChartDatum[]>(() => {
     const rows: ChartDatum[] = dailySeries.map((pt, idx) => {
       const spend = Number(pt.total_spend);
+      const avg = Number(pt.rolling_avg);
       const isLastActual = idx === dailySeries.length - 1;
+      const anchorVal = isLastActual ? avg : null;
       return {
         day: pt.day,
         label: formatShortDate(`${pt.day}T12:00:00Z`),
         actualSpend: spend,
-        rollingAvg: Number(pt.rolling_avg),
+        rollingAvg: avg,
         anomalyCount: pt.anomaly_count,
         maxScore: pt.max_anomaly_score,
-        forecastSpend: isLastActual ? spend : null,
-        forecastUpper: isLastActual ? spend : null,
-        forecastLower: isLastActual ? spend : null,
+        forecastSpend: anchorVal,
+        forecastUpper: anchorVal,
+        forecastLower: anchorVal,
+        isForecastAnchor: isLastActual,
       };
     });
 
@@ -193,10 +230,18 @@ export function SpendPulseChart({
         forecastSpend: Number(fp.projected_spend),
         forecastUpper: Number(fp.upper_bound),
         forecastLower: Number(fp.lower_bound),
+        isForecastAnchor: false,
       });
     }
     return rows;
   }, [dailySeries, forecastSeries]);
+
+  const sweepClass =
+    sweepToggle === 0
+      ? ""
+      : sweepToggle % 2 === 1
+      ? "chart-sweep-a"
+      : "chart-sweep-b";
 
   return (
     <div
@@ -213,7 +258,7 @@ export function SpendPulseChart({
         <div>
           <div className="panel-title">Daily Spending</div>
           <div className="panel-subtitle">
-            Observed daily spend, 7-day average, flagged spikes, and 7-day forecast
+            Your daily totals, typical pace, unusual spikes, and next 7-day estimate
           </div>
         </div>
         <div className="segmented">
@@ -230,7 +275,7 @@ export function SpendPulseChart({
         </div>
       </div>
 
-      <div className={`chart-stage ${isSwitching ? "chart-stage-loading" : ""}`}>
+      <div className={`chart-stage ${isSwitching ? "chart-stage-loading" : sweepClass}`}>
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={chartData} margin={{ top: 14, right: 12, left: 0, bottom: 2 }}>
             <defs>
@@ -284,7 +329,7 @@ export function SpendPulseChart({
               type="monotone"
               dataKey="rollingAvg"
               stroke="#0f5132"
-              strokeWidth={1.5}
+              strokeWidth={1.6}
               strokeDasharray="4 4"
               dot={false}
               connectNulls
@@ -296,7 +341,7 @@ export function SpendPulseChart({
               stroke="#4f46e5"
               strokeWidth={2}
               strokeDasharray="5 4"
-              dot={{ r: 2.5, fill: "#4f46e5", strokeWidth: 0 }}
+              dot={renderForecastDot}
               connectNulls
               isAnimationActive={false}
             />
@@ -323,15 +368,15 @@ export function SpendPulseChart({
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           <span style={{ width: 12, height: 2, borderTop: "2px dashed #0f5132" }} />
-          7-day average
+          Typical pace (7d)
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           <span style={{ width: 12, height: 2, borderTop: "2px dashed #4f46e5" }} />
-          7-day forecast
+          Next 7d estimate
         </span>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
           <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#dc2626" }} />
-          Flagged anomaly
+          Unusual spike
         </span>
       </div>
     </div>
