@@ -50,7 +50,7 @@ class ModifiedZScoreDetector(BaseDetector):
         sensitivity = max(0.4, float(ctx.category.alert_sensitivity))
         threshold = 3.2 / sensitivity
         ratio_to_median = amount / max(median, 1.0)
-        triggered = modified_z >= threshold and ratio_to_median >= 1.85
+        triggered = amount >= 20.0 and modified_z >= threshold and ratio_to_median >= 1.85
 
         if modified_z <= 1.0:
             score = 0.0

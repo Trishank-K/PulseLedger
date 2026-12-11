@@ -109,3 +109,51 @@ async def test_velocity_burst_detector_flags_rapid_split_charges(client, worker)
         if s["triggered"]
     }
     assert "velocity_burst" in triggered
+
+
+@pytest.mark.asyncio
+async def test_small_dollar_expense_does_not_trigger_false_positive_anomaly(client, worker):
+    cat = (
+        await client.post(
+            "/api/v1/categories",
+            json={
+                "name": "Cloud",
+                "color": "#22D3EE",
+                "icon": "cpu",
+                "monthly_budget": "1000.00",
+            },
+        )
+    ).json()
+
+    now = datetime.now(timezone.utc)
+    for idx in range(16):
+        ts = (now - timedelta(days=18 - idx)).replace(hour=12, minute=0, second=0, microsecond=0)
+        await client.post(
+            "/api/v1/expenses",
+            json={
+                "category_id": cat["id"],
+                "merchant": "AWS Compute",
+                "amount": "120.00",
+                "occurred_at": ts.isoformat(),
+            },
+        )
+
+    await worker.drain_all_pending()
+
+    tiny_res = await client.post(
+        "/api/v1/expenses",
+        json={
+            "category_id": cat["id"],
+            "merchant": "Brand New Corner Cafe",
+            "amount": "1.00",
+            "occurred_at": now.isoformat(),
+        },
+    )
+    assert tiny_res.status_code == 201
+    await worker.drain_all_pending()
+
+    tiny_id = tiny_res.json()["id"]
+    alerts = (await client.get("/api/v1/alerts")).json()
+    flagged_ids = {item["expense_id"] for item in alerts["items"]}
+    assert tiny_id not in flagged_ids
+

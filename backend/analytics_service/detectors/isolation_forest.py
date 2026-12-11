@@ -99,13 +99,20 @@ class IsolationForestDetector(BaseDetector):
 
         hour = ctx.expense.occurred_at.hour
         merchant_seen = merchant_counts.get(ctx.expense.merchant.strip().lower(), 0)
-        cat_median = category_medians.get(ctx.expense.category_id, float(ctx.expense.amount))
-        ratio_to_median = float(ctx.expense.amount) / max(cat_median, 1.0)
+        amount = float(ctx.expense.amount)
+        cat_median = category_medians.get(ctx.expense.category_id, amount)
+        ratio_to_median = amount / max(cat_median, 1.0)
         is_off_hours = hour < 6 or hour >= 22
 
-        behavioral_anomaly = ratio_to_median >= 1.65 or is_off_hours or merchant_seen == 0
+        meaningful_spend = amount >= 25.0 and (
+            ratio_to_median >= 1.35
+            or (amount >= 100.0 and is_off_hours and merchant_seen == 0)
+        )
+        behavioral_anomaly = meaningful_spend and (
+            ratio_to_median >= 1.65 or is_off_hours or merchant_seen == 0
+        )
         raw_risk = min(100.0, max(0.0, isolation_z * 26.0 + (22.0 if prediction == -1 else 0.0)))
-        risk_score = raw_risk if behavioral_anomaly else min(42.0, raw_risk * 0.55)
+        risk_score = raw_risk if behavioral_anomaly else min(28.0, raw_risk * 0.35)
 
         sensitivity = max(0.4, float(ctx.category.alert_sensitivity))
         cutoff = 55.0 / sensitivity

@@ -9,10 +9,13 @@ class BudgetGuardDetector(BaseDetector):
         budget = max(float(ctx.category.monthly_budget), 1.0)
         amount = float(ctx.expense.amount)
         month_spend = ctx.month_spend_including_current
+        prior_spend = max(0.0, month_spend - amount)
+        prior_utilization_pct = (prior_spend / budget) * 100.0
         utilization_pct = (month_spend / budget) * 100.0
         single_share_pct = (amount / budget) * 100.0
 
-        over_budget = utilization_pct >= 100.0
+        crossed_ceiling = prior_utilization_pct < 100.0 <= utilization_pct and amount >= 15.0
+        over_budget = crossed_ceiling or (utilization_pct >= 100.0 and amount >= 25.0 and single_share_pct >= 2.5)
         near_budget = utilization_pct >= 88.0 and single_share_pct >= 15.0
         heavy_single = single_share_pct >= 40.0
 
