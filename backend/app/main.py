@@ -28,8 +28,9 @@ def _build_lifespan(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         settings = get_settings()
-        async with db_engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
+        if db_engine.dialect.name == "sqlite":
+            async with db_engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
 
         worker_task: asyncio.Task | None = None
         pg_listener_task: asyncio.Task | None = None
@@ -40,7 +41,7 @@ def _build_lifespan(
             async with session_factory() as session:
                 seeded = await seed_database_if_empty(session)
                 if seeded:
-                    logger.info("Seeded initial categories and 60-day expense ledger")
+                    logger.info("Seeded initial categories and 55-day expense ledger")
                     await BaselineUpdater().recompute_all(session)
                     await session.commit()
             if settings.embedded_analytics_worker:
