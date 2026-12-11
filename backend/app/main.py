@@ -3,6 +3,7 @@ import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from analytics_service.baseline_updater import BaselineUpdater
 from analytics_service.worker import AnalyticsWorker
 from app.api import api_router, ws_router
@@ -20,66 +21,77 @@ async def _forward_local_event_to_ws(event: DomainEvent) -> None:
     await ws_manager.broadcast(event.to_dict())
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    settings = get_settings()
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+def _build_lifespan(
+    db_engine: AsyncEngine,
+    session_factory: async_sessionmaker[AsyncSession],
+):
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        settings = get_settings()
+        async with db_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
-    worker_task: asyncio.Task | None = None
-    pg_listener_task: asyncio.Task | None = None
-    worker = AnalyticsWorker(session_factory=AsyncSessionLocal)
-    pg_listener = PostgresNotifyListener(ws_manager)
+        worker_task: asyncio.Task | None = None
+        pg_listener_task: asyncio.Task | None = None
+        worker = AnalyticsWorker(session_factory=session_factory)
+        pg_listener = PostgresNotifyListener(ws_manager)
 
-    if settings.auto_seed_on_empty:
-        async with AsyncSessionLocal() as session:
-            seeded = await seed_database_if_empty(session)
-            if seeded:
-                logger.info("Seeded initial categories and 60-day expense ledger")
-                await BaselineUpdater().recompute_all(session)
-                await session.commit()
+        if settings.auto_seed_on_empty:
+            async with session_factory() as session:
+                seeded = await seed_database_if_empty(session)
+                if seeded:
+                    logger.info("Seeded initial categories and 60-day expense ledger")
+                    await BaselineUpdater().recompute_all(session)
+                    await session.commit()
+            if settings.embedded_analytics_worker:
+                processed = await worker.drain_all_pending()
+                if processed:
+                    logger.info("Processed %d initial outbox events via analytics engine", processed)
+
+        if settings.is_postgres:
+            pg_listener_task = asyncio.create_task(pg_listener.run())
+        else:
+            event_bus.subscribe(_forward_local_event_to_ws)
+
         if settings.embedded_analytics_worker:
-            processed = await worker.drain_all_pending()
-            if processed:
-                logger.info("Processed %d initial outbox events via analytics engine", processed)
+            worker_task = asyncio.create_task(worker.run_forever())
 
-    if settings.is_postgres:
-        pg_listener_task = asyncio.create_task(pg_listener.run())
-    else:
-        event_bus.subscribe(_forward_local_event_to_ws)
+        app.state.analytics_worker = worker
 
-    if settings.embedded_analytics_worker:
-        worker_task = asyncio.create_task(worker.run_forever())
+        try:
+            yield
+        finally:
+            if not settings.is_postgres:
+                event_bus.unsubscribe(_forward_local_event_to_ws)
+            if worker_task is not None:
+                worker.stop()
+                worker_task.cancel()
+                try:
+                    await worker_task
+                except asyncio.CancelledError:
+                    pass
+            if pg_listener_task is not None:
+                pg_listener.stop()
+                pg_listener_task.cancel()
+                try:
+                    await pg_listener_task
+                except asyncio.CancelledError:
+                    pass
 
-    app.state.analytics_worker = worker
-
-    try:
-        yield
-    finally:
-        if not settings.is_postgres:
-            event_bus.unsubscribe(_forward_local_event_to_ws)
-        if worker_task is not None:
-            worker.stop()
-            worker_task.cancel()
-            try:
-                await worker_task
-            except asyncio.CancelledError:
-                pass
-        if pg_listener_task is not None:
-            pg_listener.stop()
-            pg_listener_task.cancel()
-            try:
-                await pg_listener_task
-            except asyncio.CancelledError:
-                pass
+    return lifespan
 
 
-def create_app() -> FastAPI:
+def create_app(
+    db_engine: AsyncEngine | None = None,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> FastAPI:
     settings = get_settings()
+    active_engine = db_engine or engine
+    active_factory = session_factory or AsyncSessionLocal
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
-        lifespan=lifespan,
+        lifespan=_build_lifespan(active_engine, active_factory),
     )
     app.add_middleware(
         CORSMiddleware,

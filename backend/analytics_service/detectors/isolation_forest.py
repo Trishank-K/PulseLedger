@@ -81,28 +81,42 @@ class IsolationForestDetector(BaseDetector):
             dtype=float,
         )
 
+        combined_matrix = np.vstack([train_matrix, target_vector])
         model = IsolationForest(
             n_estimators=100,
-            contamination=0.06,
+            contamination=0.05,
             random_state=42,
         )
-        model.fit(train_matrix)
+        model.fit(combined_matrix)
 
         raw_decision = float(model.decision_function(target_vector)[0])
         prediction = int(model.predict(target_vector)[0])
-
-        risk_score = min(100.0, max(0.0, (0.14 - raw_decision) * 340.0))
-        sensitivity = max(0.4, float(ctx.category.alert_sensitivity))
-        cutoff = 56.0 / sensitivity
-        triggered = (prediction == -1 and risk_score >= cutoff) or risk_score >= 76.0
+        train_scores = model.score_samples(train_matrix)
+        target_sample_score = float(model.score_samples(target_vector)[0])
+        train_median = float(np.median(train_scores))
+        train_std = max(float(np.std(train_scores)), 0.025)
+        isolation_z = max(0.0, (train_median - target_sample_score) / train_std)
 
         hour = ctx.expense.occurred_at.hour
         merchant_seen = merchant_counts.get(ctx.expense.merchant.strip().lower(), 0)
-        factors: list[str] = []
         cat_median = category_medians.get(ctx.expense.category_id, float(ctx.expense.amount))
-        if float(ctx.expense.amount) > cat_median * 2.0:
+        ratio_to_median = float(ctx.expense.amount) / max(cat_median, 1.0)
+        is_off_hours = hour < 6 or hour >= 22
+
+        behavioral_anomaly = ratio_to_median >= 1.65 or is_off_hours or merchant_seen == 0
+        raw_risk = min(100.0, max(0.0, isolation_z * 26.0 + (22.0 if prediction == -1 else 0.0)))
+        risk_score = raw_risk if behavioral_anomaly else min(42.0, raw_risk * 0.55)
+
+        sensitivity = max(0.4, float(ctx.category.alert_sensitivity))
+        cutoff = 55.0 / sensitivity
+        triggered = behavioral_anomaly and (
+            (prediction == -1 and risk_score >= cutoff) or isolation_z >= 2.6
+        )
+
+        factors: list[str] = []
+        if ratio_to_median > 1.8:
             factors.append("elevated spend magnitude")
-        if hour < 6 or hour >= 22:
+        if is_off_hours:
             factors.append(f"off-hours timestamp ({hour:02d}:00 UTC)")
         if merchant_seen == 0:
             factors.append("unseen merchant profile")
