@@ -1,0 +1,289 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "../api/client";
+import { LiveStreamClient, type ConnectionState } from "../api/websocket";
+import type {
+  AlertListResponse,
+  AnalyticsSummary,
+  AnomalyAlert,
+  Category,
+  Expense,
+  ExpenseCreatePayload,
+  ExpenseUpdatePayload,
+  LiveStreamMessage,
+} from "../types";
+
+export interface ToastNotice {
+  id: string;
+  kind: "info" | "success" | "alert" | "error";
+  title: string;
+  body: string;
+}
+
+export function usePulseLedger() {
+  const [daysWindow, setDaysWindow] = useState<number>(30);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [expenseTotal, setExpenseTotal] = useState<number>(0);
+  const [alertsData, setAlertsData] = useState<AlertListResponse>({
+    items: [],
+    total: 0,
+    open_count: 0,
+    critical_count: 0,
+    high_count: 0,
+  });
+  const [summary, setSummary] = useState<AnalyticsSummary | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [anomaliesOnly, setAnomaliesOnly] = useState<boolean>(false);
+  const [alertStatusFilter, setAlertStatusFilter] = useState<string>("open");
+
+  const [wsState, setWsState] = useState<ConnectionState>("connecting");
+  const [wsLatencyMs, setWsLatencyMs] = useState<number | null>(null);
+  const [connectedClients, setConnectedClients] = useState<number>(1);
+  const [recentEvents, setRecentEvents] = useState<LiveStreamMessage[]>([]);
+  const [toasts, setToasts] = useState<ToastNotice[]>([]);
+
+  const refreshTimerRef = useRef<number | null>(null);
+
+  const pushToast = useCallback((notice: Omit<ToastNotice, "id">) => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [{ ...notice, id }, ...prev].slice(0, 4));
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 5200);
+  }, []);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((item) => item.id !== id));
+  }, []);
+
+  const fetchExpenses = useCallback(async () => {
+    const res = await api.getExpenses({
+      category_id: selectedCategoryId || undefined,
+      search: searchQuery || undefined,
+      anomalies_only: anomaliesOnly,
+      limit: 60,
+    });
+    setExpenses(res.items);
+    setExpenseTotal(res.total);
+  }, [selectedCategoryId, searchQuery, anomaliesOnly]);
+
+  const fetchAlerts = useCallback(async () => {
+    const res = await api.getAlerts({
+      status: alertStatusFilter,
+      limit: 40,
+    });
+    setAlertsData(res);
+  }, [alertStatusFilter]);
+
+  const fetchAll = useCallback(
+    async (silent = false) => {
+      if (!silent) {
+        setLoading(true);
+      }
+      try {
+        const [cats, sum, expRes, alertRes] = await Promise.all([
+          api.getCategories(),
+          api.getAnalyticsSummary(daysWindow),
+          api.getExpenses({
+            category_id: selectedCategoryId || undefined,
+            search: searchQuery || undefined,
+            anomalies_only: anomaliesOnly,
+            limit: 60,
+          }),
+          api.getAlerts({ status: alertStatusFilter, limit: 40 }),
+        ]);
+        setCategories(cats);
+        setSummary(sum);
+        setExpenses(expRes.items);
+        setExpenseTotal(expRes.total);
+        setAlertsData(alertRes);
+        setConnectedClients(sum.telemetry.ws_connected_clients || 1);
+        setError(null);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load ledger telemetry");
+      } finally {
+        if (!silent) {
+          setLoading(false);
+        }
+      }
+    },
+    [daysWindow, selectedCategoryId, searchQuery, anomaliesOnly, alertStatusFilter]
+  );
+
+  const scheduleSilentRefresh = useCallback(() => {
+    if (refreshTimerRef.current !== null) {
+      window.clearTimeout(refreshTimerRef.current);
+    }
+    refreshTimerRef.current = window.setTimeout(() => {
+      void fetchAll(true);
+    }, 220);
+  }, [fetchAll]);
+
+  useEffect(() => {
+    void fetchAll(false);
+  }, [fetchAll]);
+
+  useEffect(() => {
+    const wsClient = new LiveStreamClient(
+      (msg) => {
+        if (msg.type === "system.connected" || msg.type === "system.pong") {
+          const count = Number(msg.payload?.connected_clients || 1);
+          setConnectedClients(count);
+          return;
+        }
+
+        setRecentEvents((prev) => [msg, ...prev].slice(0, 18));
+
+        if (msg.type === "alert.created") {
+          const title = String(msg.payload?.title || "Anomaly Detected");
+          const score = Number(msg.payload?.anomaly_score || 0).toFixed(0);
+          const actual = Number(msg.payload?.actual_amount || 0).toLocaleString("en-US", {
+            style: "currency",
+            currency: "USD",
+          });
+          pushToast({
+            kind: "alert",
+            title: `Live Anomaly · Score ${score}/100`,
+            body: `${title} (${actual})`,
+          });
+        }
+
+        if (
+          msg.type === "expense.created" ||
+          msg.type === "expense.updated" ||
+          msg.type === "expense.deleted" ||
+          msg.type === "alert.created" ||
+          msg.type === "alert.updated" ||
+          msg.type === "baseline.updated"
+        ) {
+          scheduleSilentRefresh();
+        }
+      },
+      (state, latency) => {
+        setWsState(state);
+        if (latency !== undefined) {
+          setWsLatencyMs(latency);
+        }
+      }
+    );
+
+    wsClient.connect();
+    return () => {
+      wsClient.disconnect();
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current);
+      }
+    };
+  }, [pushToast, scheduleSilentRefresh]);
+
+  const createExpense = useCallback(
+    async (payload: ExpenseCreatePayload) => {
+      const created = await api.createExpense({
+        ...payload,
+        idempotency_key:
+          payload.idempotency_key || `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      });
+      pushToast({
+        kind: "success",
+        title: "Expense Committed to Ledger",
+        body: `${created.merchant} · $${Number(created.amount).toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+        })} queued to anomaly outbox`,
+      });
+      scheduleSilentRefresh();
+      return created;
+    },
+    [pushToast, scheduleSilentRefresh]
+  );
+
+  const updateExpense = useCallback(
+    async (id: string, payload: ExpenseUpdatePayload) => {
+      const updated = await api.updateExpense(id, payload);
+      pushToast({
+        kind: "info",
+        title: `Updated to v${updated.version}`,
+        body: `${updated.merchant} saved with optimistic lock verification`,
+      });
+      scheduleSilentRefresh();
+      return updated;
+    },
+    [pushToast, scheduleSilentRefresh]
+  );
+
+  const deleteExpense = useCallback(
+    async (expense: Expense) => {
+      await api.deleteExpense(expense.id);
+      pushToast({
+        kind: "info",
+        title: "Expense Removed",
+        body: `Deleted ${expense.merchant} ($${Number(expense.amount).toFixed(2)})`,
+      });
+      scheduleSilentRefresh();
+    },
+    [pushToast, scheduleSilentRefresh]
+  );
+
+  const triageAlert = useCallback(
+    async (alert: AnomalyAlert, status: AnomalyAlert["status"]) => {
+      await api.triageAlert(alert.id, status, alert.version);
+      pushToast({
+        kind: "success",
+        title: `Alert ${status}`,
+        body: `${alert.title} transitioned to ${status}`,
+      });
+      await fetchAlerts();
+      scheduleSilentRefresh();
+    },
+    [fetchAlerts, pushToast, scheduleSilentRefresh]
+  );
+
+  const triggerSpikeSimulation = useCallback(async () => {
+    const created = await api.simulateSpike();
+    pushToast({
+      kind: "info",
+      title: "Synthetic Spike Dispatched",
+      body: `${created.merchant} ($${Number(created.amount).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+      })}) entering outbox pipeline`,
+    });
+    scheduleSilentRefresh();
+    return created;
+  }, [pushToast, scheduleSilentRefresh]);
+
+  return {
+    daysWindow,
+    setDaysWindow,
+    categories,
+    expenses,
+    expenseTotal,
+    alertsData,
+    summary,
+    loading,
+    error,
+    selectedCategoryId,
+    setSelectedCategoryId,
+    searchQuery,
+    setSearchQuery,
+    anomaliesOnly,
+    setAnomaliesOnly,
+    alertStatusFilter,
+    setAlertStatusFilter,
+    wsState,
+    wsLatencyMs,
+    connectedClients,
+    recentEvents,
+    toasts,
+    dismissToast,
+    refresh: () => fetchAll(false),
+    fetchExpenses,
+    createExpense,
+    updateExpense,
+    deleteExpense,
+    triageAlert,
+    triggerSpikeSimulation,
+  };
+}
