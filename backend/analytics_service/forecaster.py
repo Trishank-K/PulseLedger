@@ -22,9 +22,18 @@ class SpendForecaster:
                 for i in range(horizon)
             ]
 
-        values = np.array([float(p.total_spend) for p in daily_series], dtype=float)
-        n = len(values)
+        raw_values = np.array([float(p.total_spend) for p in daily_series], dtype=float)
+        n = len(raw_values)
         last_day = daily_series[-1].day
+
+        non_zero = raw_values[raw_values > 0]
+        if len(non_zero) >= 4:
+            med = float(np.median(non_zero))
+            mad = float(np.median(np.abs(non_zero - med)))
+            cap = med + 2.5 * max(mad * 1.4826, med * 0.35, 100.0)
+            values = np.minimum(raw_values, cap)
+        else:
+            values = raw_values
 
         if n < 3:
             avg = float(np.mean(values))
@@ -40,24 +49,25 @@ class SpendForecaster:
             ]
 
         x = np.arange(n, dtype=float)
-        weights = np.exp(np.linspace(-1.2, 0.0, n))
+        weights = np.exp(np.linspace(-1.0, 0.0, n))
         slope, intercept = np.polyfit(x, values, 1, w=weights)
+        slope = float(np.clip(slope, -float(np.mean(values)) * 0.04, float(np.mean(values)) * 0.04))
 
-        alpha = 0.28
+        alpha = 0.22
         ema = values[0]
         for v in values[1:]:
             ema = alpha * v + (1.0 - alpha) * ema
 
         fitted = slope * x + intercept
         residual_std = float(np.std(values - fitted))
-        base_spread = max(residual_std * 0.85, float(np.median(values)) * 0.18, 25.0)
+        base_spread = max(residual_std * 0.7, float(np.median(values)) * 0.16, 25.0)
 
         points: list[ForecastPoint] = []
         for step in range(1, horizon + 1):
-            trend_pred = slope * (n - 1 + step) + intercept
-            blended = 0.55 * ema + 0.45 * trend_pred
+            trend_pred = max(0.0, slope * (n - 1 + step) + intercept)
+            blended = 0.65 * ema + 0.35 * trend_pred
             projected = max(0.0, blended)
-            horizon_spread = base_spread * (1.0 + 0.08 * step)
+            horizon_spread = base_spread * (1.0 + 0.06 * step)
             points.append(
                 ForecastPoint(
                     day=last_day + timedelta(days=step),
