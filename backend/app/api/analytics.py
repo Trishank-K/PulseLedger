@@ -157,7 +157,12 @@ async def get_analytics_summary(
         rolling_window.append(val)
         if len(rolling_window) > 7:
             rolling_window.pop(0)
-        rolling_avg = sum(rolling_window) / len(rolling_window)
+        sorted_win = sorted(rolling_window)
+        if len(sorted_win) >= 5:
+            trimmed = sorted_win[:-1]
+            rolling_avg = sum(trimmed) / len(trimmed)
+        else:
+            rolling_avg = sum(sorted_win) / len(sorted_win)
         daily_series.append(
             DailySpendPoint(
                 day=d,

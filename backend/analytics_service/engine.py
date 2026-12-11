@@ -55,12 +55,12 @@ class AnomalyEngine:
 
     def _build_title(self, primary: DetectionSignal, category_name: str) -> str:
         titles = {
-            "modified_zscore": f"Statistical Spend Spike in {category_name}",
-            "isolation_forest": f"ML Behavioral Outlier in {category_name}",
-            "velocity_burst": f"Rapid Transaction Velocity in {category_name}",
-            "budget_guard": f"Budget Ceiling Breach in {category_name}",
+            "modified_zscore": f"Unusually large charge in {category_name}",
+            "isolation_forest": f"Unusual spending pattern in {category_name}",
+            "velocity_burst": f"Repeated charges in {category_name}",
+            "budget_guard": f"Monthly budget exceeded in {category_name}",
         }
-        return titles.get(primary.detector, f"Unusual Activity in {category_name}")
+        return titles.get(primary.detector, f"Unusual charge in {category_name}")
 
     async def _build_context(
         self,

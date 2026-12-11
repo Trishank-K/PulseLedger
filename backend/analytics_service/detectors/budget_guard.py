@@ -21,20 +21,20 @@ class BudgetGuardDetector(BaseDetector):
         if over_budget:
             score = min(100.0, 68.0 + (utilization_pct - 100.0) * 1.4)
             summary = (
-                f"{ctx.category.name} exceeded monthly budget "
-                f"({utilization_pct:.1f}% used: ${month_spend:,.2f} / ${budget:,.2f})"
+                f"Pushes {ctx.category.name} over its monthly budget "
+                f"({utilization_pct:.0f}% used: ${month_spend:,.2f} of ${budget:,.2f})"
             )
         elif heavy_single:
             score = min(92.0, 52.0 + (single_share_pct - 40.0) * 1.2)
             summary = (
-                f"Single charge consumes {single_share_pct:.1f}% of {ctx.category.name} monthly budget"
+                f"This single charge uses {single_share_pct:.0f}% of the monthly {ctx.category.name} budget"
             )
         elif near_budget:
             score = min(75.0, 45.0 + (utilization_pct - 88.0) * 2.0)
-            summary = f"{ctx.category.name} approaching monthly ceiling ({utilization_pct:.1f}% used)"
+            summary = f"{ctx.category.name} is nearly out of monthly budget ({utilization_pct:.0f}% used)"
         else:
             score = min(30.0, max(0.0, (utilization_pct - 50.0) * 0.6))
-            summary = f"Category budget healthy ({utilization_pct:.1f}% of ${budget:,.2f})"
+            summary = f"Within monthly budget ({utilization_pct:.0f}% of ${budget:,.2f} used)"
 
         return DetectionSignal(
             detector=self.name,

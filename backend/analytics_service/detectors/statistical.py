@@ -21,9 +21,9 @@ class ModifiedZScoreDetector(BaseDetector):
                 score=score,
                 weight=self.weight,
                 summary=(
-                    f"Cold-start spike: ${amount:,.2f} is {ratio * 100:.1f}% of monthly category budget"
+                    f"${amount:,.2f} takes up {ratio * 100:.0f}% of the monthly {ctx.category.name} budget in one charge"
                     if triggered
-                    else "Insufficient category history for MAD baseline; within cold-start guard"
+                    else f"Within expected range for {ctx.category.name}"
                 ),
                 metrics={
                     "sample_count": len(prior_amounts),
@@ -59,10 +59,10 @@ class ModifiedZScoreDetector(BaseDetector):
             score = min(100.0, max(0.0, normalized * 100.0))
 
         summary = (
-            f"${amount:,.2f} is {ratio_to_median:.1f}x the {ctx.category.name} median "
-            f"(${median:,.2f}, modified Z={modified_z:.2f})"
+            f"${amount:,.2f} is {ratio_to_median:.1f}x higher than a typical {ctx.category.name} expense "
+            f"(usually around ${median:,.2f})"
             if triggered
-            else f"Within robust MAD envelope (median ${median:,.2f}, Z={modified_z:.2f})"
+            else f"Close to typical {ctx.category.name} spending (usually around ${median:,.2f})"
         )
 
         return DetectionSignal(

@@ -47,7 +47,7 @@ class IsolationForestDetector(BaseDetector):
                 triggered=False,
                 score=0.0,
                 weight=self.weight,
-                summary=f"ML model warming up ({len(training_rows)}/{self.min_samples} baseline samples)",
+                summary=f"Learning your spending habits ({len(training_rows)}/{self.min_samples} expenses so far)",
                 metrics={
                     "model_ready": False,
                     "sample_count": len(training_rows),
@@ -115,17 +115,17 @@ class IsolationForestDetector(BaseDetector):
 
         factors: list[str] = []
         if ratio_to_median > 1.8:
-            factors.append("elevated spend magnitude")
+            factors.append("much higher amount than usual")
         if is_off_hours:
-            factors.append(f"off-hours timestamp ({hour:02d}:00 UTC)")
+            factors.append(f"late-night timing ({hour:02d}:00)")
         if merchant_seen == 0:
-            factors.append("unseen merchant profile")
+            factors.append("first-time merchant")
 
-        factor_text = ", ".join(factors) if factors else "multi-feature behavioral isolation"
+        factor_text = ", ".join(factors) if factors else "unusual combination of amount, time, and merchant"
         summary = (
-            f"IsolationForest flagged outlier ({factor_text}; ML risk {risk_score:.0f}/100)"
+            f"Stands out from your normal spending habits ({factor_text})"
             if triggered
-            else f"Behavior aligns with learned spend manifold (ML risk {risk_score:.0f}/100)"
+            else "Matches your usual spending habits and timing"
         )
 
         return DetectionSignal(
