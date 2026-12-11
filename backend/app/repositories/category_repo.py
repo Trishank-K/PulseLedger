@@ -1,6 +1,6 @@
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,9 +60,12 @@ class CategoryRepository:
         await self.session.refresh(category)
         return category
 
-    async def get_category_month_stats(self) -> dict[uuid.UUID, dict]:
-        now = datetime.now(timezone.utc)
-        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    async def get_category_month_stats(self, tz_offset_minutes: int = 0) -> dict[uuid.UUID, dict]:
+        viewer_tz = timezone(timedelta(minutes=tz_offset_minutes))
+        local_now = datetime.now(timezone.utc).astimezone(viewer_tz)
+        month_start = local_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(
+            timezone.utc
+        )
 
         spend_rows = await self.session.execute(
             select(

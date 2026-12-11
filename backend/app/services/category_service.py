@@ -9,9 +9,9 @@ class CategoryService:
     def __init__(self, session: AsyncSession) -> None:
         self.repo = CategoryRepository(session)
 
-    async def list_with_stats(self) -> list[CategoryWithStats]:
+    async def list_with_stats(self, tz_offset_minutes: int = 0) -> list[CategoryWithStats]:
         categories = await self.repo.list_all()
-        stats_map = await self.repo.get_category_month_stats()
+        stats_map = await self.repo.get_category_month_stats(tz_offset_minutes)
         results: list[CategoryWithStats] = []
         for cat in categories:
             stat = stats_map.get(
