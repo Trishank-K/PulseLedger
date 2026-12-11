@@ -1,19 +1,30 @@
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, Uuid
+from sqlalchemy import JSON, CheckConstraint, DateTime, Float, ForeignKey, Integer, Numeric, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
 
 
 class AnomalyAlert(Base):
     __tablename__ = "anomaly_alerts"
+    __table_args__ = (
+        CheckConstraint(
+            "severity IN ('low', 'medium', 'high', 'critical')",
+            name="ck_anomaly_alerts_severity",
+        ),
+        CheckConstraint(
+            "status IN ('open', 'acknowledged', 'dismissed', 'resolved')",
+            name="ck_anomaly_alerts_status",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     expense_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("expenses.id", ondelete="CASCADE"),
         nullable=False,
+        unique=True,
         index=True,
     )
     category_id: Mapped[uuid.UUID] = mapped_column(

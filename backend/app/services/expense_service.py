@@ -1,15 +1,52 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.events import DomainEvent, EventType, event_bus
 from app.models import Expense
 from app.repositories.category_repo import CategoryRepository
 from app.repositories.expense_repo import ExpenseRepository
 from app.schemas.category import CategoryRead
-from app.schemas.expense import ExpenseCreate, ExpenseListResponse, ExpenseRead, ExpenseUpdate
+from app.schemas.expense import (
+    ExpenseCreate,
+    ExpenseListResponse,
+    ExpenseRead,
+    ExpenseUpdate,
+    resolve_occurrence,
+)
 
 SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3, "critical": 4}
+
+
+class IdempotencyConflictError(Exception):
+    def __init__(self, idempotency_key: str, existing: Expense) -> None:
+        self.idempotency_key = idempotency_key
+        self.existing = existing
+        super().__init__(
+            "Idempotency-Key was already used for a request with a different payload"
+        )
+
+
+def _payload_matches(existing: Expense, payload: ExpenseCreate) -> bool:
+    if (
+        existing.category_id != payload.category_id
+        or existing.merchant != payload.merchant
+        or existing.description != payload.description
+        or Decimal(existing.amount) != payload.amount
+        or existing.currency != payload.currency
+        or existing.payment_method != payload.payment_method
+        or existing.is_recurring != payload.is_recurring
+    ):
+        return False
+    if payload.occurred_at is not None:
+        occurred, offset = resolve_occurrence(payload.occurred_at, payload.utc_offset_minutes)
+        if occurred != existing.occurred_at_utc or offset != existing.utc_offset_minutes:
+            return False
+    elif payload.utc_offset_minutes is not None:
+        if payload.utc_offset_minutes != existing.utc_offset_minutes:
+            return False
+    return True
 
 
 def serialize_expense(expense: Expense) -> ExpenseRead:
@@ -28,7 +65,8 @@ def serialize_expense(expense: Expense) -> ExpenseRead:
         amount=expense.amount,
         currency=expense.currency,
         payment_method=expense.payment_method,
-        occurred_at=expense.occurred_at,
+        occurred_at=expense.occurred_at_utc,
+        utc_offset_minutes=expense.utc_offset_minutes or 0,
         is_recurring=expense.is_recurring,
         idempotency_key=expense.idempotency_key,
         version=expense.version,
@@ -84,17 +122,34 @@ class ExpenseService:
             return None
         return serialize_expense(expense)
 
+    def _replay(self, existing: Expense, payload: ExpenseCreate) -> tuple[ExpenseRead, bool]:
+        if not _payload_matches(existing, payload):
+            raise IdempotencyConflictError(payload.idempotency_key or "", existing)
+        return serialize_expense(existing), False
+
     async def create_expense(self, payload: ExpenseCreate) -> tuple[ExpenseRead, bool]:
         if payload.idempotency_key:
             existing = await self.repo.get_by_idempotency_key(payload.idempotency_key)
             if existing is not None:
-                return serialize_expense(existing), False
+                return self._replay(existing, payload)
 
         category = await self.category_repo.get_by_id(payload.category_id)
         if category is None:
             raise ValueError("Category not found")
 
-        expense, outbox = await self.repo.create_with_outbox(payload)
+        try:
+            async with self.session.begin_nested():
+                expense, _ = await self.repo.create_with_outbox(payload)
+        except IntegrityError:
+            if not payload.idempotency_key:
+                raise
+            self.session.expire_all()
+            existing = await self.repo.get_by_idempotency_key(payload.idempotency_key)
+            if existing is None:
+                raise
+            await self.session.commit()
+            return self._replay(existing, payload)
+
         full_expense = await self.repo.get_by_id(expense.id)
         assert full_expense is not None
         serialized = serialize_expense(full_expense)

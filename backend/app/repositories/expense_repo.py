@@ -6,7 +6,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from app.events.contracts import EventType
 from app.models import AnomalyAlert, Expense, OutboxEvent
-from app.schemas.expense import ExpenseCreate, ExpenseUpdate
+from app.schemas.expense import ExpenseCreate, ExpenseUpdate, resolve_occurrence
+
+
+def _outbox_payload(expense: Expense) -> dict:
+    return {
+        "expense_id": str(expense.id),
+        "category_id": str(expense.category_id),
+        "merchant": expense.merchant,
+        "amount": str(expense.amount),
+        "occurred_at": expense.occurred_at_utc.isoformat(),
+        "utc_offset_minutes": expense.utc_offset_minutes,
+        "version": expense.version,
+    }
 
 
 class VersionConflictError(Exception):
@@ -93,18 +105,17 @@ class ExpenseRepository:
         return list(rows.scalars().unique().all()), total
 
     async def create_with_outbox(self, payload: ExpenseCreate) -> tuple[Expense, OutboxEvent]:
-        occurred = payload.occurred_at or datetime.now(timezone.utc)
-        if occurred.tzinfo is None:
-            occurred = occurred.replace(tzinfo=timezone.utc)
+        occurred, offset = resolve_occurrence(payload.occurred_at, payload.utc_offset_minutes)
 
         expense = Expense(
             category_id=payload.category_id,
-            merchant=payload.merchant.strip(),
-            description=payload.description.strip(),
+            merchant=payload.merchant,
+            description=payload.description,
             amount=payload.amount,
-            currency=payload.currency.upper(),
+            currency=payload.currency,
             payment_method=payload.payment_method,
             occurred_at=occurred,
+            utc_offset_minutes=offset,
             is_recurring=payload.is_recurring,
             idempotency_key=payload.idempotency_key,
             version=1,
@@ -115,14 +126,7 @@ class ExpenseRepository:
         outbox = OutboxEvent(
             event_type=EventType.EXPENSE_CREATED.value,
             aggregate_id=expense.id,
-            payload_json={
-                "expense_id": str(expense.id),
-                "category_id": str(expense.category_id),
-                "merchant": expense.merchant,
-                "amount": str(expense.amount),
-                "occurred_at": expense.occurred_at.isoformat(),
-                "version": expense.version,
-            },
+            payload_json=_outbox_payload(expense),
             status="pending",
         )
         self.session.add(outbox)
@@ -139,15 +143,17 @@ class ExpenseRepository:
             return None
 
         updates = payload.model_dump(exclude_unset=True, exclude={"version"})
-        if "merchant" in updates and updates["merchant"] is not None:
-            updates["merchant"] = updates["merchant"].strip()
-        if "description" in updates and updates["description"] is not None:
-            updates["description"] = updates["description"].strip()
-        if "currency" in updates and updates["currency"] is not None:
-            updates["currency"] = updates["currency"].upper()
-        if "occurred_at" in updates and updates["occurred_at"] is not None:
-            if updates["occurred_at"].tzinfo is None:
-                updates["occurred_at"] = updates["occurred_at"].replace(tzinfo=timezone.utc)
+        if "occurred_at" in updates or "utc_offset_minutes" in updates:
+            if "occurred_at" in updates:
+                occurred, offset = resolve_occurrence(
+                    updates["occurred_at"],
+                    updates.get("utc_offset_minutes"),
+                    fallback_offset_minutes=existing.utc_offset_minutes,
+                )
+            else:
+                occurred, offset = existing.occurred_at_utc, updates["utc_offset_minutes"]
+            updates["occurred_at"] = occurred
+            updates["utc_offset_minutes"] = offset
 
         now = datetime.now(timezone.utc)
         stmt = (
@@ -174,14 +180,7 @@ class ExpenseRepository:
         outbox = OutboxEvent(
             event_type=EventType.EXPENSE_UPDATED.value,
             aggregate_id=refreshed.id,
-            payload_json={
-                "expense_id": str(refreshed.id),
-                "category_id": str(refreshed.category_id),
-                "merchant": refreshed.merchant,
-                "amount": str(refreshed.amount),
-                "occurred_at": refreshed.occurred_at.isoformat(),
-                "version": refreshed.version,
-            },
+            payload_json=_outbox_payload(refreshed),
             status="pending",
         )
         self.session.add(outbox)

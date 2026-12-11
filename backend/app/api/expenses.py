@@ -7,14 +7,36 @@ from app.database import get_db
 from app.repositories.expense_repo import VersionConflictError
 from app.schemas.expense import (
     ExpenseCreate,
+    IdempotencyConflictDetail,
     ExpenseListResponse,
     ExpenseRead,
     ExpenseUpdate,
     VersionConflictDetail,
 )
-from app.services.expense_service import ExpenseService, serialize_expense
+from app.services.expense_service import (
+    ExpenseService,
+    IdempotencyConflictError,
+    serialize_expense,
+)
 
 router = APIRouter(prefix="/expenses", tags=["expenses"])
+
+
+def parse_if_match(if_match: str) -> int | None:
+    tag = if_match.strip()
+    if tag == "*":
+        return None
+    if tag.startswith("W/"):
+        tag = tag[2:].strip()
+    tag = tag.strip('"').strip()
+    if tag[:1] in {"v", "V"}:
+        tag = tag[1:]
+    if not tag.isdigit():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='If-Match must be an entity tag such as "v3"',
+        )
+    return int(tag)
 
 
 @router.get("", response_model=ExpenseListResponse)
@@ -65,14 +87,35 @@ async def create_expense(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     db: AsyncSession = Depends(get_db),
 ) -> ExpenseRead:
-    if idempotency_key and not payload.idempotency_key:
-        payload = payload.model_copy(update={"idempotency_key": idempotency_key})
+    if idempotency_key is not None:
+        header_key = idempotency_key.strip()
+        if not header_key or len(header_key) > 128:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Idempotency-Key must be 1-128 characters",
+            )
+        if payload.idempotency_key and payload.idempotency_key != header_key:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Idempotency-Key header does not match idempotency_key in the body",
+            )
+        payload = payload.model_copy(update={"idempotency_key": header_key})
 
     service = ExpenseService(db)
     try:
         expense, created = await service.create_expense(payload)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except IdempotencyConflictError as conflict:
+        detail = IdempotencyConflictDetail(
+            message=str(conflict),
+            idempotency_key=conflict.idempotency_key,
+            existing_record=serialize_expense(conflict.existing),
+        )
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=detail.model_dump(mode="json"),
+        )
 
     response.headers["ETag"] = f'"v{expense.version}"'
     if not created:
@@ -89,8 +132,8 @@ async def update_expense(
     db: AsyncSession = Depends(get_db),
 ) -> ExpenseRead:
     if if_match:
-        cleaned = if_match.strip().strip('"').lstrip("v")
-        if cleaned.isdigit() and int(cleaned) != payload.version:
+        expected = parse_if_match(if_match)
+        if expected is not None and expected != payload.version:
             raise HTTPException(
                 status_code=status.HTTP_412_PRECONDITION_FAILED,
                 detail="If-Match header does not match payload version",
