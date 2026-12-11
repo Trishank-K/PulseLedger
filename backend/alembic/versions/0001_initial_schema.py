@@ -21,7 +21,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("name"),
-        sa.UniqueConstraint("slug"),
     )
     op.create_index("ix_categories_slug", "categories", ["slug"], unique=True)
 
