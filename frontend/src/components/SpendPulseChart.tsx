@@ -267,6 +267,8 @@ export function SpendPulseChart({
               key={d}
               type="button"
               className={daysWindow === d ? "active" : ""}
+              aria-pressed={daysWindow === d}
+              aria-label={`Show last ${d} days`}
               onClick={() => onChangeDays(d)}
             >
               {d}d

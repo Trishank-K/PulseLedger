@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { GitCompareArrows, Play, RefreshCw, X } from "lucide-react";
 import { api, ApiConflictError } from "../api/client";
+import { useDialogA11y } from "../hooks/useDialogA11y";
 import type { Expense, LiveStreamMessage, OutboxEventRecord } from "../types";
 import { formatCurrency, formatTimestamp } from "../utils/format";
 
@@ -55,6 +56,8 @@ export function ConcurrencyLabModal({
     }
   }, [open, tab]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(open, onClose);
+
   if (!open) return null;
 
   const selectedExpense = expenses.find((e) => e.id === targetId) || expenses[0];
@@ -104,24 +107,42 @@ export function ConcurrencyLabModal({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="system-lab-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
           <div>
-            <h2 className="panel-title">System Lab</h2>
+            <h2 className="panel-title" id="system-lab-title">System Lab</h2>
             <p className="panel-subtitle">
               Test optimistic locking (HTTP 409) and inspect the decoupled outbox & WebSocket stream
             </p>
           </div>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={onClose}>
-            <X size={15} />
+          <button type="button" className="btn btn-ghost btn-xs" onClick={onClose} aria-label="Close System Lab">
+            <X size={15} aria-hidden="true" />
           </button>
         </div>
 
         <div className="segmented" style={{ marginBottom: 18 }}>
-          <button type="button" className={tab === "race" ? "active" : ""} onClick={() => setTab("race")}>
+          <button
+            type="button"
+            className={tab === "race" ? "active" : ""}
+            aria-pressed={tab === "race"}
+            onClick={() => setTab("race")}
+          >
             Concurrency Test
           </button>
-          <button type="button" className={tab === "outbox" ? "active" : ""} onClick={() => setTab("outbox")}>
+          <button
+            type="button"
+            className={tab === "outbox" ? "active" : ""}
+            aria-pressed={tab === "outbox"}
+            onClick={() => setTab("outbox")}
+          >
             Outbox & WebSocket
           </button>
         </div>

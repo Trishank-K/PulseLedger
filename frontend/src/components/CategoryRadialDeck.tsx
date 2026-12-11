@@ -26,6 +26,7 @@ export function CategoryRadialDeck({
             key={cat.id}
             type="button"
             className={`card category-card ${isSelected ? "selected" : ""}`}
+            aria-pressed={isSelected}
             onClick={() => onSelectCategory(isSelected ? null : cat.id)}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, width: "100%" }}>

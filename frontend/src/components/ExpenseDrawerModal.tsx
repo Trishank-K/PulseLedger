@@ -9,7 +9,14 @@ import type {
   RiskPreviewResult,
   VersionConflictErrorData,
 } from "../types";
-import { formatCurrency, formatDetectorLabel } from "../utils/format";
+import { useDialogA11y } from "../hooks/useDialogA11y";
+import {
+  formatCurrency,
+  formatDetectorLabel,
+  formatUtcOffset,
+  localDateTimeInputToIso,
+  toLocalDateTimeInput,
+} from "../utils/format";
 
 interface ExpenseDrawerModalProps {
   open: boolean;
@@ -34,6 +41,8 @@ export function ExpenseDrawerModal({
   const [amount, setAmount] = useState<string>("");
   const [paymentMethod, setPaymentMethod] = useState<string>("corporate_card");
   const [isRecurring, setIsRecurring] = useState<boolean>(false);
+  const [occurredLocal, setOccurredLocal] = useState<string>("");
+  const [initialOccurredLocal, setInitialOccurredLocal] = useState<string>("");
   const [version, setVersion] = useState<number>(1);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -41,29 +50,47 @@ export function ExpenseDrawerModal({
   const [preview, setPreview] = useState<RiskPreviewResult | null>(null);
   const [previewLoading, setPreviewLoading] = useState<boolean>(false);
 
+  const editingId = editingExpense?.id ?? null;
+  const dialogRef = useDialogA11y<HTMLDivElement>(open, onClose);
+
   useEffect(() => {
     if (!open) return;
     setErrorMsg(null);
     setConflict(null);
     setPreview(null);
     if (editingExpense) {
+      const occurred = toLocalDateTimeInput(editingExpense.occurred_at);
       setCategoryId(editingExpense.category_id);
       setMerchant(editingExpense.merchant);
       setDescription(editingExpense.description);
       setAmount(String(editingExpense.amount));
       setPaymentMethod(editingExpense.payment_method);
       setIsRecurring(editingExpense.is_recurring);
+      setOccurredLocal(occurred);
+      setInitialOccurredLocal(occurred);
       setVersion(editingExpense.version);
     } else {
-      setCategoryId(categories[0]?.id || "");
+      const now = toLocalDateTimeInput(new Date());
+      setCategoryId("");
       setMerchant("");
       setDescription("");
       setAmount("");
       setPaymentMethod("corporate_card");
       setIsRecurring(false);
+      setOccurredLocal(now);
+      setInitialOccurredLocal(now);
       setVersion(1);
     }
-  }, [open, editingExpense, categories]);
+  }, [open, editingId]);
+
+  useEffect(() => {
+    if (!open || editingId || categoryId || categories.length === 0) return;
+    setCategoryId(categories[0].id);
+  }, [open, editingId, categoryId, categories]);
+
+  const occurrence = localDateTimeInputToIso(occurredLocal);
+  const occurredAtIso = occurrence?.occurred_at ?? "";
+  const occurredOffset = occurrence?.utc_offset_minutes ?? null;
 
   useEffect(() => {
     if (!open || !categoryId || !merchant.trim()) {
@@ -76,6 +103,7 @@ export function ExpenseDrawerModal({
       return;
     }
 
+    let cancelled = false;
     const timer = window.setTimeout(async () => {
       setPreviewLoading(true);
       try {
@@ -83,17 +111,23 @@ export function ExpenseDrawerModal({
           category_id: categoryId,
           merchant: merchant.trim(),
           amount: parsedAmount.toFixed(2),
+          ...(occurredAtIso && occurredOffset !== null
+            ? { occurred_at: occurredAtIso, utc_offset_minutes: occurredOffset }
+            : {}),
         });
-        setPreview(res);
+        if (!cancelled) setPreview(res);
       } catch {
-        setPreview(null);
+        if (!cancelled) setPreview(null);
       } finally {
-        setPreviewLoading(false);
+        if (!cancelled) setPreviewLoading(false);
       }
     }, 340);
 
-    return () => window.clearTimeout(timer);
-  }, [open, categoryId, merchant, amount]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, categoryId, merchant, amount, occurredAtIso, occurredOffset]);
 
   if (!open) return null;
 
@@ -106,6 +140,15 @@ export function ExpenseDrawerModal({
       setErrorMsg("Enter a valid positive amount.");
       return;
     }
+    if (!merchant.trim()) {
+      setErrorMsg("Merchant cannot be blank.");
+      return;
+    }
+    if (!occurrence) {
+      setErrorMsg("Enter a valid date and time.");
+      return;
+    }
+    const occurredChanged = occurredLocal !== initialOccurredLocal;
 
     setSubmitting(true);
     try {
@@ -118,6 +161,7 @@ export function ExpenseDrawerModal({
           amount: parsed.toFixed(2),
           payment_method: paymentMethod,
           is_recurring: isRecurring,
+          ...(occurredChanged ? occurrence : {}),
         });
       } else {
         await onCreate({
@@ -127,6 +171,7 @@ export function ExpenseDrawerModal({
           amount: parsed.toFixed(2),
           payment_method: paymentMethod,
           is_recurring: isRecurring,
+          ...occurrence,
         });
       }
       onClose();
@@ -143,10 +188,18 @@ export function ExpenseDrawerModal({
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
-      <div className="drawer-panel drawer-scroll" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="drawer-panel drawer-scroll"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="expense-drawer-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
           <div>
-            <h2 className="panel-title">
+            <h2 className="panel-title" id="expense-drawer-title">
               {editingExpense ? "Edit Expense" : "Log Expense"}
             </h2>
             <p className="panel-subtitle">
@@ -155,8 +208,13 @@ export function ExpenseDrawerModal({
                 : "Saved to the ledger and evaluated asynchronously for anomalies"}
             </p>
           </div>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={onClose}>
-            <X size={15} />
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={onClose}
+            aria-label="Close expense form"
+          >
+            <X size={15} aria-hidden="true" />
           </button>
         </div>
 
@@ -190,6 +248,12 @@ export function ExpenseDrawerModal({
                   setAmount(String(rec.amount));
                   setMerchant(rec.merchant);
                   setDescription(rec.description);
+                  setCategoryId(rec.category_id);
+                  setPaymentMethod(rec.payment_method);
+                  setIsRecurring(rec.is_recurring);
+                  const occurred = toLocalDateTimeInput(rec.occurred_at);
+                  setOccurredLocal(occurred);
+                  setInitialOccurredLocal(occurred);
                   setVersion(rec.version);
                   setConflict(null);
                 }}
@@ -210,6 +274,7 @@ export function ExpenseDrawerModal({
 
         {errorMsg && (
           <div
+            role="alert"
             style={{
               padding: "10px 12px",
               borderRadius: 10,
@@ -283,6 +348,22 @@ export function ExpenseDrawerModal({
           </div>
 
           <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <span style={{ fontSize: "0.76rem", color: "var(--text-secondary)", fontWeight: 600 }}>
+              Date &amp; time{" "}
+              <span style={{ color: "var(--text-muted)", fontWeight: 500 }}>
+                (your local time{occurredOffset !== null ? `, UTC${formatUtcOffset(occurredOffset)}` : ""})
+              </span>
+            </span>
+            <input
+              type="datetime-local"
+              className="input-field mono"
+              value={occurredLocal}
+              onChange={(e) => setOccurredLocal(e.target.value)}
+              required
+            />
+          </label>
+
+          <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
             <span style={{ fontSize: "0.76rem", color: "var(--text-secondary)", fontWeight: 600 }}>Memo</span>
             <input
               type="text"
@@ -312,6 +393,7 @@ export function ExpenseDrawerModal({
           </label>
 
           <div
+            aria-live="polite"
             style={{
               padding: 14,
               borderRadius: 12,

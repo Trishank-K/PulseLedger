@@ -37,6 +37,7 @@ export function AnomalyRadarPanel({
               key={st}
               type="button"
               className={statusFilter === st ? "active" : ""}
+              aria-pressed={statusFilter === st}
               onClick={() => onStatusFilterChange(st)}
             >
               {st === "acknowledged" ? "Ack" : st.charAt(0).toUpperCase() + st.slice(1)}
@@ -138,8 +139,9 @@ export function AnomalyRadarPanel({
                         style={{ color: "var(--accent-pine)" }}
                         onClick={() => void onTriage(alert, "acknowledged")}
                         title="Acknowledge alert"
+                        aria-label={`Acknowledge alert for ${alert.expense?.merchant || alert.title}`}
                       >
-                        <Check size={12} />
+                        <Check size={12} aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -147,8 +149,9 @@ export function AnomalyRadarPanel({
                         style={{ color: "var(--text-muted)" }}
                         onClick={() => void onTriage(alert, "dismissed")}
                         title="Dismiss alert"
+                        aria-label={`Dismiss alert for ${alert.expense?.merchant || alert.title}`}
                       >
-                        <X size={12} />
+                        <X size={12} aria-hidden="true" />
                       </button>
                     </>
                   )}

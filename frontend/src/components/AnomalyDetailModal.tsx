@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Check, ChevronDown, ChevronUp, X } from "lucide-react";
+import { useDialogA11y } from "../hooks/useDialogA11y";
 import type { AnomalyAlert } from "../types";
 import { formatCurrency, formatDetectorLabel, formatTimestamp } from "../utils/format";
 
@@ -11,6 +12,7 @@ interface AnomalyDetailModalProps {
 
 export function AnomalyDetailModal({ alert, onClose, onTriage }: AnomalyDetailModalProps) {
   const [showTechnical, setShowTechnical] = useState(false);
+  const dialogRef = useDialogA11y<HTMLDivElement>(alert !== null, onClose);
 
   if (!alert) return null;
 
@@ -20,7 +22,15 @@ export function AnomalyDetailModal({ alert, onClose, onTriage }: AnomalyDetailMo
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        className="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="anomaly-detail-title"
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 14, marginBottom: 18 }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8 }}>
@@ -28,13 +38,15 @@ export function AnomalyDetailModal({ alert, onClose, onTriage }: AnomalyDetailMo
               <span className="detector-chip">{formatDetectorLabel(alert.primary_detector)}</span>
               <span className="version-pill">{alert.status}</span>
             </div>
-            <h2 className="panel-title">{alert.expense?.merchant || alert.title}</h2>
+            <h2 className="panel-title" id="anomaly-detail-title">
+              {alert.expense?.merchant || alert.title}
+            </h2>
             <p className="panel-subtitle">
               {alert.category?.name} · {formatTimestamp(alert.expense?.occurred_at || alert.created_at)}
             </p>
           </div>
-          <button type="button" className="btn btn-ghost btn-xs" onClick={onClose}>
-            <X size={15} />
+          <button type="button" className="btn btn-ghost btn-xs" onClick={onClose} aria-label="Close alert details">
+            <X size={15} aria-hidden="true" />
           </button>
         </div>
 

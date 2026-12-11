@@ -156,7 +156,7 @@ export function App() {
       />
 
       {ledger.toasts.length > 0 && (
-        <div className="toast-stack">
+        <div className="toast-stack" role="status" aria-live="polite">
           {ledger.toasts.map((toast) => (
             <div key={toast.id} className={`toast-item toast-${toast.kind}`}>
               <div>
@@ -177,8 +177,9 @@ export function App() {
                   padding: 2,
                 }}
                 onClick={() => ledger.dismissToast(toast.id)}
+                aria-label={`Dismiss notification: ${toast.title}`}
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </button>
             </div>
           ))}

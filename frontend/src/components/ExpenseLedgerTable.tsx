@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { AlertOctagon, ChevronLeft, ChevronRight, Edit3, Filter, Search, Trash2, X } from "lucide-react";
 import type { Category, Expense } from "../types";
 import { formatCurrency, formatTimestamp } from "../utils/format";
@@ -58,6 +59,28 @@ export function ExpenseLedgerTable({
   const startItem = total === 0 ? 0 : (safePage - 1) * pageSize + 1;
   const endItem = Math.min(total, safePage * pageSize);
   const pageNumbers = buildPageNumbers(safePage, totalPages);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!confirmingId) return;
+    const timer = window.setTimeout(() => setConfirmingId(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [confirmingId]);
+
+  const handleDeleteClick = async (exp: Expense) => {
+    if (confirmingId !== exp.id) {
+      setConfirmingId(exp.id);
+      return;
+    }
+    setConfirmingId(null);
+    setDeletingId(exp.id);
+    try {
+      await onDelete(exp);
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   return (
     <section className="card" style={{ padding: "20px 22px" }}>
@@ -73,6 +96,7 @@ export function ExpenseLedgerTable({
           <div style={{ position: "relative" }}>
             <Search
               size={14}
+              aria-hidden="true"
               style={{
                 position: "absolute",
                 left: 10,
@@ -86,6 +110,7 @@ export function ExpenseLedgerTable({
               className="input-field"
               style={{ paddingLeft: 30, width: 210 }}
               placeholder="Search merchant or memo..."
+              aria-label="Search merchant or memo"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
             />
@@ -93,6 +118,7 @@ export function ExpenseLedgerTable({
 
           <select
             className="select-field"
+            aria-label="Filter by category"
             value={selectedCategoryId || ""}
             onChange={(e) => onCategoryChange(e.target.value || null)}
           >
@@ -107,6 +133,7 @@ export function ExpenseLedgerTable({
           <button
             type="button"
             className={`btn ${anomaliesOnly ? "btn-spike" : "btn-ghost"}`}
+            aria-pressed={anomaliesOnly}
             onClick={() => onAnomaliesOnlyChange(!anomaliesOnly)}
           >
             <Filter size={13} />
@@ -198,18 +225,27 @@ export function ExpenseLedgerTable({
                         type="button"
                         className="btn btn-ghost btn-xs"
                         onClick={() => onEdit(exp)}
+                        aria-label={`Edit ${exp.merchant}`}
                       >
                         <Edit3 size={12} />
                         Edit
                       </button>
                       <button
                         type="button"
-                        className="btn btn-ghost btn-xs"
-                        style={{ color: "var(--accent-vermilion)" }}
-                        onClick={() => void onDelete(exp)}
-                        title="Delete expense"
+                        className={`btn btn-xs ${confirmingId === exp.id ? "btn-spike" : "btn-ghost"}`}
+                        style={confirmingId === exp.id ? undefined : { color: "var(--accent-vermilion)" }}
+                        onClick={() => void handleDeleteClick(exp)}
+                        onBlur={() => setConfirmingId((current) => (current === exp.id ? null : current))}
+                        disabled={deletingId === exp.id}
+                        title={confirmingId === exp.id ? "Click again to delete permanently" : "Delete expense"}
+                        aria-label={
+                          confirmingId === exp.id
+                            ? `Confirm deleting ${exp.merchant}`
+                            : `Delete ${exp.merchant}`
+                        }
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={12} aria-hidden="true" />
+                        {confirmingId === exp.id ? "Confirm" : null}
                       </button>
                     </div>
                   </td>
@@ -228,6 +264,7 @@ export function ExpenseLedgerTable({
           </span>
           <select
             className="select-field"
+            aria-label="Rows per page"
             style={{ padding: "4px 8px", fontSize: "0.76rem" }}
             value={pageSize}
             onChange={(e) => onPageSizeChange(Number(e.target.value))}
@@ -245,8 +282,9 @@ export function ExpenseLedgerTable({
             disabled={safePage <= 1}
             onClick={() => onPageChange(safePage - 1)}
             title="Previous page"
+            aria-label="Previous page"
           >
-            <ChevronLeft size={14} />
+            <ChevronLeft size={14} aria-hidden="true" />
           </button>
 
           {pageNumbers.map((item, idx) =>
@@ -259,6 +297,8 @@ export function ExpenseLedgerTable({
                 key={item}
                 type="button"
                 className={`page-btn ${item === safePage ? "active" : ""}`}
+                aria-current={item === safePage ? "page" : undefined}
+                aria-label={`Page ${item}`}
                 onClick={() => onPageChange(item)}
               >
                 {item}
@@ -272,8 +312,9 @@ export function ExpenseLedgerTable({
             disabled={safePage >= totalPages}
             onClick={() => onPageChange(safePage + 1)}
             title="Next page"
+            aria-label="Next page"
           >
-            <ChevronRight size={14} />
+            <ChevronRight size={14} aria-hidden="true" />
           </button>
         </div>
       </div>
