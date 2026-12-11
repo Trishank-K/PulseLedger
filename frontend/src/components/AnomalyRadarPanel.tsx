@@ -1,4 +1,4 @@
-import { CheckCircle2, Eye, Radar, ShieldAlert, XCircle } from "lucide-react";
+import { Check, Eye, ShieldCheck, X } from "lucide-react";
 import type { AlertListResponse, AnomalyAlert } from "../types";
 import { formatCurrency, formatDetectorLabel, formatTimestamp } from "../utils/format";
 
@@ -18,21 +18,17 @@ export function AnomalyRadarPanel({
   onTriage,
 }: AnomalyRadarPanelProps) {
   return (
-    <div
-      className={`glass-panel ${alertsData.critical_count > 0 ? "glass-panel-glow-rose" : ""}`}
-      style={{ padding: "22px 20px" }}
-    >
-      <div className="panel-header" style={{ marginBottom: 14 }}>
+    <aside className="card anomaly-panel">
+      <div className="panel-header">
         <div>
           <div className="panel-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Radar size={17} style={{ color: "#f43f5e" }} />
-            Anomaly Radar
+            Flagged Anomalies
             {alertsData.open_count > 0 && (
-              <span className="severity-badge sev-critical mono">{alertsData.open_count} OPEN</span>
+              <span className="severity-badge sev-critical mono">{alertsData.open_count}</span>
             )}
           </div>
           <div className="panel-subtitle">
-            Streamed from decoupled outbox worker · ML + MAD + Velocity
+            Review unusual charges and inspect detector evidence
           </div>
         </div>
         <div className="segmented">
@@ -43,7 +39,7 @@ export function AnomalyRadarPanel({
               className={statusFilter === st ? "active" : ""}
               onClick={() => onStatusFilterChange(st)}
             >
-              {st.toUpperCase()}
+              {st === "acknowledged" ? "Ack" : st.charAt(0).toUpperCase() + st.slice(1)}
             </button>
           ))}
         </div>
@@ -52,138 +48,116 @@ export function AnomalyRadarPanel({
       {alertsData.items.length === 0 ? (
         <div
           style={{
-            padding: "44px 18px",
+            flex: 1,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
             textAlign: "center",
-            color: "#94a3b8",
-            borderRadius: 16,
-            border: "1px dashed rgba(148,163,184,0.16)",
-            background: "rgba(9,13,24,0.45)",
+            padding: 24,
+            color: "var(--text-secondary)",
+            background: "var(--bg-subtle)",
+            borderRadius: 12,
+            border: "1px dashed var(--border-strong)",
           }}
         >
-          <ShieldAlert size={28} style={{ color: "#10b981", marginBottom: 10 }} />
-          <div style={{ fontWeight: 700, color: "#e2e8f0", marginBottom: 4 }}>
-            All Signals Nominal
+          <ShieldCheck size={24} style={{ color: "var(--accent-pine)", marginBottom: 8 }} />
+          <div style={{ fontWeight: 700, color: "var(--text-primary)", fontSize: "0.88rem" }}>
+            No {statusFilter === "all" ? "" : `${statusFilter} `}anomalies
           </div>
-          <div style={{ fontSize: "0.8rem" }}>
-            No {statusFilter === "all" ? "" : `${statusFilter} `}anomalies right now. Use{" "}
-            <strong style={{ color: "#fda4af" }}>Inject Anomaly Spike</strong> to watch the pipeline live.
+          <div style={{ fontSize: "0.78rem", marginTop: 4, maxWidth: 240 }}>
+            All monitored transactions fall inside expected category behavior.
           </div>
         </div>
       ) : (
         <div className="alert-list">
-          {alertsData.items.map((alert) => {
-            const triggered = alert.signals_json.filter((s) => s.triggered);
-            return (
-              <div key={alert.id} className={`alert-card sev-stripe-${alert.severity}`}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    justifyContent: "space-between",
-                    gap: 10,
-                    marginBottom: 6,
-                  }}
-                >
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
-                      <span className={`severity-badge sev-${alert.severity}`}>{alert.severity}</span>
-                      <span className="mono" style={{ fontSize: "0.72rem", color: "#94a3b8" }}>
-                        Score {Math.round(alert.anomaly_score)}/100
-                      </span>
-                    </div>
-                    <div
-                      style={{
-                        fontSize: "0.88rem",
-                        fontWeight: 700,
-                        color: "#f8fafc",
-                        marginTop: 6,
-                      }}
-                    >
-                      {alert.expense?.merchant || alert.title}
-                    </div>
+          {alertsData.items.map((alert) => (
+            <article key={alert.id} className={`alert-card sev-stripe-${alert.severity}`}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
+                <div style={{ minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: "0.86rem",
+                      fontWeight: 700,
+                      color: "var(--text-primary)",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    }}
+                  >
+                    {alert.expense?.merchant || alert.title}
                   </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div className="mono" style={{ fontSize: "0.96rem", fontWeight: 700, color: "#fda4af" }}>
-                      {formatCurrency(alert.actual_amount)}
-                    </div>
-                    {alert.expected_amount && (
-                      <div className="mono" style={{ fontSize: "0.69rem", color: "#64748b" }}>
-                        med {formatCurrency(alert.expected_amount)}
-                      </div>
-                    )}
+                  <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: 2 }}>
+                    {alert.category?.name} · {formatTimestamp(alert.expense?.occurred_at || alert.created_at)}
                   </div>
                 </div>
-
-                <div
-                  style={{
-                    fontSize: "0.76rem",
-                    color: "#94a3b8",
-                    lineHeight: 1.45,
-                    marginBottom: 9,
-                  }}
-                >
-                  {alert.reason}
-                </div>
-
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginBottom: 10 }}>
-                  {triggered.map((sig) => (
-                    <span key={sig.detector} className="detector-chip triggered">
-                      {formatDetectorLabel(sig.detector)} · {Math.round(sig.score)}
-                    </span>
-                  ))}
-                </div>
-
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                    paddingTop: 8,
-                    borderTop: "1px solid rgba(148,163,184,0.08)",
-                  }}
-                >
-                  <span className="mono" style={{ fontSize: "0.68rem", color: "#64748b" }}>
-                    {formatTimestamp(alert.created_at)}
-                  </span>
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-xs"
-                      onClick={() => onInspect(alert)}
-                    >
-                      <Eye size={12} />
-                      Forensics
-                    </button>
-                    {alert.status === "open" && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-xs"
-                          style={{ color: "#6ee7b7", borderColor: "rgba(16,185,129,0.28)" }}
-                          onClick={() => void onTriage(alert, "acknowledged")}
-                        >
-                          <CheckCircle2 size={12} />
-                          Ack
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-ghost btn-xs"
-                          style={{ color: "#94a3b8" }}
-                          onClick={() => void onTriage(alert, "dismissed")}
-                        >
-                          <XCircle size={12} />
-                          Dismiss
-                        </button>
-                      </>
-                    )}
+                <div style={{ textAlign: "right", flexShrink: 0 }}>
+                  <div className="mono" style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--accent-vermilion)" }}>
+                    {formatCurrency(alert.actual_amount)}
                   </div>
+                  {alert.expected_amount && (
+                    <div className="mono" style={{ fontSize: "0.69rem", color: "var(--text-muted)" }}>
+                      med {formatCurrency(alert.expected_amount)}
+                    </div>
+                  )}
                 </div>
               </div>
-            );
-          })}
+
+              <p className="alert-reason">{alert.reason}</p>
+
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  paddingTop: 6,
+                  borderTop: "1px solid var(--border-subtle)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                  <span className={`severity-badge sev-${alert.severity}`}>{alert.severity}</span>
+                  <span className="detector-chip">{formatDetectorLabel(alert.primary_detector)}</span>
+                </div>
+
+                <div style={{ display: "flex", gap: 5, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() => onInspect(alert)}
+                    title="Inspect all detector signals"
+                  >
+                    <Eye size={12} />
+                    Inspect
+                  </button>
+                  {alert.status === "open" && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        style={{ color: "var(--accent-pine)" }}
+                        onClick={() => void onTriage(alert, "acknowledged")}
+                        title="Acknowledge alert"
+                      >
+                        <Check size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        style={{ color: "var(--text-muted)" }}
+                        onClick={() => void onTriage(alert, "dismissed")}
+                        title="Dismiss alert"
+                      >
+                        <X size={12} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </article>
+          ))}
         </div>
       )}
-    </div>
+    </aside>
   );
 }

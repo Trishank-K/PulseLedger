@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
+import { AlertTriangle, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { api, ApiConflictError } from "../api/client";
 import type {
   Category,
@@ -144,15 +144,15 @@ export function ExpenseDrawerModal({
   return (
     <div className="drawer-backdrop" onClick={onClose}>
       <div className="drawer-panel drawer-scroll" onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
           <div>
-            <h2 style={{ fontSize: "1.2rem", fontWeight: 800 }}>
-              {editingExpense ? "Edit Ledger Entry" : "Log New Expense"}
+            <h2 className="panel-title">
+              {editingExpense ? "Edit Expense" : "Log Expense"}
             </h2>
-            <p style={{ fontSize: "0.78rem", color: "#94a3b8", marginTop: 3 }}>
+            <p className="panel-subtitle">
               {editingExpense
-                ? `Protected by optimistic lock v${version} (ETag / If-Match)`
-                : "Persisted to PostgreSQL & streamed to decoupled ML anomaly worker"}
+                ? `Revision v${version} · protected by optimistic locking`
+                : "Saved to the ledger and evaluated asynchronously for anomalies"}
             </p>
           </div>
           <button type="button" className="btn btn-ghost btn-xs" onClick={onClose}>
@@ -164,20 +164,20 @@ export function ExpenseDrawerModal({
           <div
             style={{
               padding: 14,
-              borderRadius: 14,
-              background: "rgba(244,63,94,0.12)",
-              border: "1px solid rgba(244,63,94,0.45)",
+              borderRadius: 12,
+              background: "var(--accent-vermilion-soft)",
+              border: "1px solid var(--accent-vermilion-border)",
               display: "flex",
               flexDirection: "column",
               gap: 10,
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#fda4af", fontWeight: 700, fontSize: "0.85rem" }}>
-              <AlertTriangle size={16} />
-              409 Optimistic Lock Conflict Detected
+            <div style={{ display: "flex", alignItems: "center", gap: 7, color: "var(--accent-vermilion)", fontWeight: 700, fontSize: "0.84rem" }}>
+              <AlertTriangle size={15} />
+              Edit conflict (HTTP 409)
             </div>
-            <p style={{ fontSize: "0.78rem", color: "#fecdd3", lineHeight: 1.45 }}>
-              {conflict.message} Server currently holds{" "}
+            <p style={{ fontSize: "0.78rem", color: "#7f1d1d", lineHeight: 1.45 }}>
+              {conflict.message} Latest server amount is{" "}
               <strong className="mono">{formatCurrency(conflict.current_record.amount)}</strong> at{" "}
               <strong className="mono">v{conflict.current_version}</strong>.
             </p>
@@ -195,14 +195,14 @@ export function ExpenseDrawerModal({
                 }}
               >
                 <RefreshCw size={12} />
-                Load Server State (v{conflict.current_version})
+                Load v{conflict.current_version}
               </button>
               <button
                 type="button"
                 className="btn btn-spike btn-xs"
                 onClick={(ev) => void handleSubmit(ev, conflict.current_version)}
               >
-                Force Save on v{conflict.current_version}
+                Overwrite on v{conflict.current_version}
               </button>
             </div>
           </div>
@@ -211,11 +211,11 @@ export function ExpenseDrawerModal({
         {errorMsg && (
           <div
             style={{
-              padding: "10px 13px",
-              borderRadius: 12,
-              background: "rgba(244,63,94,0.14)",
-              border: "1px solid rgba(244,63,94,0.35)",
-              color: "#fda4af",
+              padding: "10px 12px",
+              borderRadius: 10,
+              background: "var(--accent-vermilion-soft)",
+              border: "1px solid var(--accent-vermilion-border)",
+              color: "var(--accent-vermilion)",
               fontSize: "0.8rem",
             }}
           >
@@ -224,8 +224,8 @@ export function ExpenseDrawerModal({
         )}
 
         <form onSubmit={(e) => void handleSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span style={{ fontSize: "0.76rem", color: "#94a3b8", fontWeight: 600 }}>Category</span>
+          <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <span style={{ fontSize: "0.76rem", color: "var(--text-secondary)", fontWeight: 600 }}>Category</span>
             <select
               className="select-field"
               value={categoryId}
@@ -234,14 +234,14 @@ export function ExpenseDrawerModal({
             >
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} (Budget {formatCurrency(c.monthly_budget, true)})
+                  {c.name} ({formatCurrency(c.monthly_budget, true)}/mo)
                 </option>
               ))}
             </select>
           </label>
 
-          <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span style={{ fontSize: "0.76rem", color: "#94a3b8", fontWeight: 600 }}>Merchant</span>
+          <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <span style={{ fontSize: "0.76rem", color: "var(--text-secondary)", fontWeight: 600 }}>Merchant</span>
             <input
               type="text"
               className="input-field"
@@ -253,8 +253,8 @@ export function ExpenseDrawerModal({
           </label>
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <span style={{ fontSize: "0.76rem", color: "#94a3b8", fontWeight: 600 }}>Amount (USD)</span>
+            <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              <span style={{ fontSize: "0.76rem", color: "var(--text-secondary)", fontWeight: 600 }}>Amount (USD)</span>
               <input
                 type="number"
                 step="0.01"
@@ -267,8 +267,8 @@ export function ExpenseDrawerModal({
               />
             </label>
 
-            <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <span style={{ fontSize: "0.76rem", color: "#94a3b8", fontWeight: 600 }}>Payment Rail</span>
+            <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+              <span style={{ fontSize: "0.76rem", color: "var(--text-secondary)", fontWeight: 600 }}>Payment Method</span>
               <select
                 className="select-field"
                 value={paymentMethod}
@@ -282,12 +282,12 @@ export function ExpenseDrawerModal({
             </label>
           </div>
 
-          <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span style={{ fontSize: "0.76rem", color: "#94a3b8", fontWeight: 600 }}>Memo / Context</span>
+          <label style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+            <span style={{ fontSize: "0.76rem", color: "var(--text-secondary)", fontWeight: 600 }}>Memo</span>
             <input
               type="text"
               className="input-field"
-              placeholder="Purpose, cost center, or notes"
+              placeholder="Optional note or cost center"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
             />
@@ -297,9 +297,9 @@ export function ExpenseDrawerModal({
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 10,
+              gap: 8,
               fontSize: "0.8rem",
-              color: "#cbd5e1",
+              color: "var(--text-secondary)",
               cursor: "pointer",
             }}
           >
@@ -308,66 +308,56 @@ export function ExpenseDrawerModal({
               checked={isRecurring}
               onChange={(e) => setIsRecurring(e.target.checked)}
             />
-            Recurring subscription or scheduled vendor charge
+            Recurring charge
           </label>
 
           <div
             style={{
-              padding: 15,
-              borderRadius: 16,
+              padding: 14,
+              borderRadius: 12,
               background: preview?.will_trigger_alert
-                ? "rgba(244,63,94,0.09)"
-                : "rgba(15,23,42,0.75)",
+                ? "var(--accent-vermilion-soft)"
+                : "var(--bg-subtle)",
               border: preview?.will_trigger_alert
-                ? "1px solid rgba(244,63,94,0.38)"
-                : "1px solid rgba(148,163,184,0.14)",
+                ? "1px solid var(--accent-vermilion-border)"
+                : "1px solid var(--border-subtle)",
             }}
           >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 8,
-              }}
-            >
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  fontSize: "0.74rem",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.06em",
-                  color: "#cbd5e1",
-                }}
-              >
-                <Sparkles size={13} style={{ color: "#22d3ee" }} />
-                Pre-Flight ML Risk Preview
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <span style={{ fontSize: "0.74rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                Pre-flight Anomaly Check
               </span>
               {previewLoading ? (
-                <span className="mono" style={{ fontSize: "0.72rem", color: "#94a3b8" }}>
+                <span className="mono" style={{ fontSize: "0.72rem", color: "var(--text-muted)" }}>
                   Scoring...
                 </span>
               ) : preview ? (
                 <span className={`severity-badge sev-${preview.severity} mono`}>
-                  {preview.will_trigger_alert ? `${preview.severity} · ${Math.round(preview.anomaly_score)}` : "Nominal"}
+                  {preview.will_trigger_alert ? `${preview.severity} · ${Math.round(preview.anomaly_score)}` : "Normal"}
                 </span>
               ) : null}
             </div>
 
             {!preview ? (
-              <p style={{ fontSize: "0.76rem", color: "#64748b", lineHeight: 1.45 }}>
-                Enter merchant and amount to run a dry-run evaluation against MAD Z-Score, IsolationForest ML, Velocity, and Budget Guard.
+              <p style={{ fontSize: "0.76rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
+                Enter merchant and amount to preview detector scores before saving.
               </p>
             ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.78rem", color: preview.will_trigger_alert ? "#fda4af" : "#6ee7b7" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    color: preview.will_trigger_alert ? "var(--accent-vermilion)" : "var(--accent-pine)",
+                  }}
+                >
                   {preview.will_trigger_alert ? <AlertTriangle size={14} /> : <ShieldCheck size={14} />}
                   {preview.will_trigger_alert
-                    ? "Will emit an AnomalyAlert when processed by the outbox worker."
-                    : "Within expected category distribution and learned behavior manifold."}
+                    ? "Expected to trigger an anomaly alert on save."
+                    : "Within expected category spend range."}
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                   {preview.signals.map((sig) => (
@@ -375,7 +365,7 @@ export function ExpenseDrawerModal({
                       key={sig.detector}
                       className={`detector-chip ${sig.triggered ? "triggered" : ""}`}
                     >
-                      {formatDetectorLabel(sig.detector)}: {Math.round(sig.score)}
+                      {formatDetectorLabel(sig.detector)} {Math.round(sig.score)}
                     </span>
                   ))}
                 </div>
@@ -383,16 +373,16 @@ export function ExpenseDrawerModal({
             )}
           </div>
 
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 8 }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 6 }}>
             <button type="button" className="btn btn-ghost" onClick={onClose}>
               Cancel
             </button>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               {submitting
-                ? "Committing..."
+                ? "Saving..."
                 : editingExpense
-                ? `Save Update (v${version} → v${version + 1})`
-                : "Commit Expense"}
+                ? `Save (v${version} → v${version + 1})`
+                : "Save Expense"}
             </button>
           </div>
         </form>

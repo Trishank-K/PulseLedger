@@ -1,4 +1,4 @@
-import { CheckCircle2, ShieldAlert, X, XCircle } from "lucide-react";
+import { Check, X } from "lucide-react";
 import type { AnomalyAlert } from "../types";
 import { formatCurrency, formatDetectorLabel, formatTimestamp } from "../utils/format";
 
@@ -20,16 +20,13 @@ export function AnomalyDetailModal({ alert, onClose, onTriage }: AnomalyDetailMo
       <div className="modal-card" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 14, marginBottom: 18 }}>
           <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-              <span className={`severity-badge sev-${alert.severity}`}>
-                <ShieldAlert size={11} />
-                {alert.severity}
-              </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 8 }}>
+              <span className={`severity-badge sev-${alert.severity}`}>{alert.severity}</span>
               <span className="version-pill mono">Score {Math.round(alert.anomaly_score)}/100</span>
-              <span className="detector-chip">{alert.status.toUpperCase()}</span>
+              <span className="detector-chip">{alert.status}</span>
             </div>
-            <h2 style={{ fontSize: "1.25rem", fontWeight: 800, color: "#f8fafc" }}>{alert.title}</h2>
-            <p style={{ fontSize: "0.8rem", color: "#94a3b8", marginTop: 4 }}>
+            <h2 className="panel-title">{alert.title}</h2>
+            <p className="panel-subtitle">
               {alert.expense?.merchant} · {formatTimestamp(alert.expense?.occurred_at || alert.created_at)}
             </p>
           </div>
@@ -46,61 +43,68 @@ export function AnomalyDetailModal({ alert, onClose, onTriage }: AnomalyDetailMo
             marginBottom: 18,
           }}
         >
-          <div style={{ padding: 14, borderRadius: 14, background: "rgba(244,63,94,0.09)", border: "1px solid rgba(244,63,94,0.28)" }}>
-            <div style={{ fontSize: "0.7rem", textTransform: "uppercase", color: "#fda4af", letterSpacing: "0.06em" }}>
+          <div style={{ padding: 14, borderRadius: 12, background: "var(--accent-vermilion-soft)", border: "1px solid var(--accent-vermilion-border)" }}>
+            <div style={{ fontSize: "0.71rem", fontWeight: 600, color: "var(--accent-vermilion)" }}>
               Observed Amount
             </div>
-            <div className="mono" style={{ fontSize: "1.35rem", fontWeight: 700, color: "#fff1f2", marginTop: 4 }}>
+            <div className="mono" style={{ fontSize: "1.3rem", fontWeight: 700, color: "var(--accent-vermilion)", marginTop: 4 }}>
               {formatCurrency(actual)}
             </div>
           </div>
 
-          <div style={{ padding: 14, borderRadius: 14, background: "rgba(15,23,42,0.7)", border: "1px solid rgba(148,163,184,0.14)" }}>
-            <div style={{ fontSize: "0.7rem", textTransform: "uppercase", color: "#94a3b8", letterSpacing: "0.06em" }}>
+          <div style={{ padding: 14, borderRadius: 12, background: "var(--bg-subtle)", border: "1px solid var(--border-subtle)" }}>
+            <div style={{ fontSize: "0.71rem", fontWeight: 600, color: "var(--text-secondary)" }}>
               Category Median
             </div>
-            <div className="mono" style={{ fontSize: "1.35rem", fontWeight: 700, color: "#e2e8f0", marginTop: 4 }}>
+            <div className="mono" style={{ fontSize: "1.3rem", fontWeight: 700, color: "var(--text-primary)", marginTop: 4 }}>
               {expected ? formatCurrency(expected) : "Cold start"}
             </div>
           </div>
 
-          <div style={{ padding: 14, borderRadius: 14, background: "rgba(15,23,42,0.7)", border: "1px solid rgba(148,163,184,0.14)" }}>
-            <div style={{ fontSize: "0.7rem", textTransform: "uppercase", color: "#94a3b8", letterSpacing: "0.06em" }}>
-              Deviation Multiple
+          <div style={{ padding: 14, borderRadius: 12, background: "var(--bg-subtle)", border: "1px solid var(--border-subtle)" }}>
+            <div style={{ fontSize: "0.71rem", fontWeight: 600, color: "var(--text-secondary)" }}>
+              Multiple vs Median
             </div>
-            <div className="mono" style={{ fontSize: "1.35rem", fontWeight: 700, color: "#67e8f9", marginTop: 4 }}>
+            <div className="mono" style={{ fontSize: "1.3rem", fontWeight: 700, color: "var(--text-primary)", marginTop: 4 }}>
               {multiple ? `${multiple.toFixed(1)}x` : "N/A"}
             </div>
           </div>
         </div>
 
         <div style={{ marginBottom: 18 }}>
-          <div style={{ fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "#94a3b8", marginBottom: 10 }}>
-            Multi-Detector Signal Breakdown
+          <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "var(--text-secondary)", marginBottom: 10 }}>
+            Detector Breakdown
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {alert.signals_json.map((sig) => (
               <div
                 key={sig.detector}
                 style={{
-                  padding: 14,
-                  borderRadius: 14,
-                  background: sig.triggered ? "rgba(244,63,94,0.07)" : "rgba(15,23,42,0.62)",
+                  padding: 13,
+                  borderRadius: 12,
+                  background: sig.triggered ? "var(--accent-vermilion-soft)" : "var(--bg-subtle)",
                   border: sig.triggered
-                    ? "1px solid rgba(244,63,94,0.34)"
-                    : "1px solid rgba(148,163,184,0.12)",
+                    ? "1px solid var(--accent-vermilion-border)"
+                    : "1px solid var(--border-subtle)",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontWeight: 700, fontSize: "0.86rem", color: "#f8fafc" }}>
+                    <span style={{ fontWeight: 700, fontSize: "0.84rem", color: "var(--text-primary)" }}>
                       {formatDetectorLabel(sig.detector)}
                     </span>
                     <span className={`detector-chip ${sig.triggered ? "triggered" : ""}`}>
-                      {sig.triggered ? "TRIGGERED" : "NOMINAL"}
+                      {sig.triggered ? "Triggered" : "Normal"}
                     </span>
                   </div>
-                  <span className="mono" style={{ fontSize: "0.82rem", fontWeight: 700, color: sig.triggered ? "#fda4af" : "#94a3b8" }}>
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: "0.8rem",
+                      fontWeight: 700,
+                      color: sig.triggered ? "var(--accent-vermilion)" : "var(--text-secondary)",
+                    }}
+                  >
                     {sig.score.toFixed(1)} / 100
                   </span>
                 </div>
@@ -109,18 +113,16 @@ export function AnomalyDetailModal({ alert, onClose, onTriage }: AnomalyDetailMo
                     className="progress-fill"
                     style={{
                       width: `${Math.min(100, sig.score)}%`,
-                      background: sig.triggered
-                        ? "linear-gradient(90deg, #f97316, #f43f5e)"
-                        : "linear-gradient(90deg, #10b981, #22d3ee)",
+                      background: sig.triggered ? "var(--accent-vermilion)" : "var(--accent-pine)",
                     }}
                   />
                 </div>
-                <div style={{ fontSize: "0.78rem", color: "#cbd5e1", marginBottom: 8 }}>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", marginBottom: 8 }}>
                   {sig.summary}
                 </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
                   {Object.entries(sig.metrics).map(([k, v]) => (
-                    <span key={k} className="detector-chip" style={{ fontSize: "0.66rem" }}>
+                    <span key={k} className="detector-chip" style={{ fontSize: "0.67rem" }}>
                       {k}: {v === null ? "—" : String(v)}
                     </span>
                   ))}
@@ -130,9 +132,9 @@ export function AnomalyDetailModal({ alert, onClose, onTriage }: AnomalyDetailMo
           </div>
         </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 14, borderTop: "1px solid rgba(148,163,184,0.12)" }}>
-          <span className="mono" style={{ fontSize: "0.72rem", color: "#64748b" }}>
-            Alert lock v{alert.version} · Primary: {formatDetectorLabel(alert.primary_detector)}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 14, borderTop: "1px solid var(--border-subtle)" }}>
+          <span className="mono" style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>
+            Alert rev v{alert.version} · primary: {formatDetectorLabel(alert.primary_detector)}
           </span>
           <div style={{ display: "flex", gap: 8 }}>
             <button
@@ -143,7 +145,6 @@ export function AnomalyDetailModal({ alert, onClose, onTriage }: AnomalyDetailMo
                 onClose();
               }}
             >
-              <XCircle size={15} />
               Dismiss
             </button>
             <button
@@ -154,8 +155,8 @@ export function AnomalyDetailModal({ alert, onClose, onTriage }: AnomalyDetailMo
                 onClose();
               }}
             >
-              <CheckCircle2 size={15} />
-              Acknowledge Alert
+              <Check size={14} />
+              Acknowledge
             </button>
           </div>
         </div>
